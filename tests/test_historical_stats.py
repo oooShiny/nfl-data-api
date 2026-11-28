@@ -219,3 +219,17 @@ def test_blocked_punts_are_unknown_in_1987_and_1988():
     for t in ("fact_historical_player_game_stats", "fact_historical_player_season_stats"):
         assert con.execute(f"SELECT season, punts, punts_blocked FROM {t} ORDER BY season").fetchall() == [
             (1986, 1, 0), (1988, 1, None), (1989, 1, 0)]
+
+
+def test_season_stats_team_filter_in_both_eras():
+    con = _db()
+    con.execute("""INSERT INTO fact_player_season_stats (player_id, player_name, season, season_type, recent_team)
+                   VALUES ('00-M', 'Peyton Manning', 2012, 'REG', 'DEN'), ('00-B', 'Tom Brady', 2012, 'REG', 'NE')""")
+
+    def names(**kw):
+        args = dict(player_id=None, season=None, season_type=None, position=None, team=None) | kw
+        return {d["player_name"] for d in player_season_stats(None, **args, limit=50, offset=0, db=con).data}
+
+    assert names(season=1998, team="NE") == {"Ty Law"}
+    assert names(season=2012, team="DEN") == {"Peyton Manning"}
+    assert names(team="DEN") == {"Peyton Manning", "John Elway", "Rod Smith", "Terrell Davis"}

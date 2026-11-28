@@ -40,7 +40,7 @@ GET /v1/stats/passing?season=&week=&season_type=&team=
 GET /v1/stats/rushing?season=&week=&season_type=&team=
 GET /v1/stats/receiving?season=&week=&season_type=&team=
 GET /v1/stats/game?player_id=&game_id=&season=&week=&season_type=&team=  # game stat lines, every column; pre-1999 derived from PFR play-by-play
-GET /v1/stats/season?player_id=&season=&season_type=&position=     # season totals incl. defense/kicking; pre-1999 derived from PFR play-by-play
+GET /v1/stats/season?player_id=&season=&season_type=&position=&team=  # season totals incl. defense/kicking; pre-1999 derived from PFR play-by-play (team: 1999+ is the last team that season)
 GET /v1/stats/team?season=&team=&season_type=                       # team box scores; pre-1999 derived from PFR play-by-play
 ```
 
