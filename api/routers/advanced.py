@@ -58,19 +58,27 @@ def player_season_stats(
     season: int | None = None,
     season_type: str | None = None,
     position: str | None = None,
+    team: str | None = None,
     limit: int = Query(default=50, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
     db: duckdb.DuckDBPyConnection = Depends(get_db),
 ):
-    """Player season stats. 1999+ from nflverse; 1970-1998 derived from PFR
-    play-by-play (source = 'pfr_pbp': passing, rushing, receiving, fumbles,
-    defense, kicking, punting and returns, REG and POST, one row per player
-    and team)."""
+    """Player season stats. 1999+ from nflverse (one row per player; team is
+    recent_team, the player's last team that season, with current franchise
+    codes); 1970-1998 derived from PFR play-by-play (source = 'pfr_pbp':
+    passing, rushing, receiving, fumbles, defense, kicking, punting and
+    returns, REG and POST, one row per player and team, historical team codes
+    such as SD, RAI, STL)."""
+    if season is None:
+        team_filter = "coalesce(team, recent_team) = ?"
+    else:
+        team_filter = "team = ?" if season <= HISTORICAL_LAST_SEASON else "recent_team = ?"
     filters = [
         ("player_id = ?", player_id),
         ("season = ?", season),
         ("season_type = ?", season_type),
         ("position = ?", position),
+        (team_filter, team),
     ]
     table = _season_source("fact_player_season_stats", "fact_historical_player_season_stats", season)
     order = ("season DESC, fantasy_points_ppr DESC NULLS LAST, "
