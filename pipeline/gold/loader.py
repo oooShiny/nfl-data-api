@@ -1280,7 +1280,12 @@ def load_fact_ngs_rushing(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def load_fact_player_season_stats(con: duckdb.DuckDBPyConnection) -> None:
-    glob = str(SILVER_DIR / "stats_player" / "stats_player_regpost_*.parquet")
+    # As in load_ref_team_stats: nflverse's regpost files label players who
+    # played no playoff games 'REG' and everyone else only 'REG+POST', so on
+    # their own they leave playoff players out of REG. Load the reg and post
+    # files too; regpost goes last and only adds REG+POST rows (its REG rows
+    # equal the reg file's).
+    globs = [str(SILVER_DIR / "stats_player" / f"stats_player_{kind}_*.parquet") for kind in ("reg", "post", "regpost")]
     if not list((SILVER_DIR / "stats_player").glob("*.parquet")):
         console.print("  [yellow]fact_player_season_stats: no silver files[/yellow]")
         return
@@ -1316,7 +1321,10 @@ def load_fact_player_season_stats(con: duckdb.DuckDBPyConnection) -> None:
         "gwfg_made", "gwfg_att", "gwfg_missed", "gwfg_blocked",
         "fantasy_points", "fantasy_points_ppr",
     ]
-    n = _load_via_select(con, "fact_player_season_stats", glob, cols)
+    n = 0
+    for glob in globs:
+        if list((SILVER_DIR / "stats_player").glob(Path(glob).name)):
+            n = _load_via_select(con, "fact_player_season_stats", glob, cols)
     console.print(f"  [green]✓[/green] fact_player_season_stats: {n:,} rows")
 
 

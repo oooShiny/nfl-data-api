@@ -52,7 +52,7 @@ def list_draft_top_by_pick(
                    SUM(games) AS games,
                    SUM(fantasy_points_ppr) AS fantasy_points_ppr
             FROM fact_player_season_stats
-            WHERE season_type IN ('REG', 'REG+POST')
+            WHERE season_type IN ('REG', 'POST')
             GROUP BY player_id
         ),
         ranked AS (

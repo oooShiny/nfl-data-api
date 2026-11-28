@@ -135,6 +135,37 @@ def test_ref_team_stats_keeps_playoff_teams_in_reg(tmp_path, monkeypatch):
     assert rows == [("KC", "POST", 90), ("KC", "REG", 500), ("KC", "REG+POST", 590), ("NYG", "REG", 520)]
 
 
+def test_player_season_stats_keep_playoff_players_in_reg(tmp_path, monkeypatch):
+    import duckdb
+    import polars as pl
+
+    from pipeline.gold import loader
+    from pipeline.gold.schema import SCHEMA_SQL
+
+    con = duckdb.connect()
+    con.execute(SCHEMA_SQL)
+    cols = [r[0] for r in con.execute("DESCRIBE fact_player_season_stats").fetchall()]
+    (tmp_path / "stats_player").mkdir()
+
+    def write(kind, rows):
+        df = pl.DataFrame([{c: None for c in cols} | r for r in rows],
+                          schema={c: (pl.Int64 if c in ("season", "games", "attempts") else pl.Utf8) for c in cols})
+        df.write_parquet(tmp_path / "stats_player" / f"stats_player_{kind}_2012.parquet")
+
+    # Manning (DEN) played a playoff game, Brees (NO) didn't: the regpost file
+    # has Manning only as REG+POST.
+    write("reg", [dict(player_id="00-M", season=2012, season_type="REG", recent_team="DEN", attempts=583),
+                  dict(player_id="00-B", season=2012, season_type="REG", recent_team="NO", attempts=670)])
+    write("post", [dict(player_id="00-M", season=2012, season_type="POST", recent_team="DEN", attempts=43)])
+    write("regpost", [dict(player_id="00-M", season=2012, season_type="REG+POST", recent_team="DEN", attempts=626),
+                      dict(player_id="00-B", season=2012, season_type="REG", recent_team="NO", attempts=670)])
+    monkeypatch.setattr(loader, "SILVER_DIR", tmp_path)
+    loader.load_fact_player_season_stats(con)
+
+    rows = con.execute("SELECT player_id, season_type, attempts FROM fact_player_season_stats ORDER BY 1, 2").fetchall()
+    assert rows == [("00-B", "REG", 670), ("00-M", "POST", 43), ("00-M", "REG", 583), ("00-M", "REG+POST", 626)]
+
+
 def test_rosters_give_old_players_one_id(con):
     c, silver = con
     c.execute("INSERT INTO dim_players (gsis_id, display_name, birth_date) VALUES "
