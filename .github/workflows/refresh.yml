@@ -98,66 +98,17 @@ jobs:
       - name: Send success report email
         if: success()
         run: |
-          uv run python - << 'PYEOF'
-          import json, os
-          import resend
-
-          report     = json.loads(open(os.environ["REPORT_JSON"]).read())
-          prev       = json.loads(open("/tmp/prev_counts.json").read())
-          check_out  = open("/tmp/nfl_check.txt").read()
-          audit_out  = open("/tmp/nfl_audit.txt").read() if os.path.exists("/tmp/nfl_audit.txt") else "(audit did not run)"
-          audit      = json.loads(open("/tmp/nfl_audit.json").read()) if os.path.exists("/tmp/nfl_audit.json") else []
-          n_warn     = sum(1 for f in audit if f["severity"] == "warning")
-
-          prev_counts = prev.get("row_counts", {})
-          curr_counts = report["row_counts"]
-
-          delta_rows = []
-          for table, curr in curr_counts.items():
-              prev_n = prev_counts.get(table)
-              if prev_n is not None and curr is not None:
-                  diff = curr - prev_n
-                  sign = "+" if diff >= 0 else ""
-                  delta_rows.append("  " + table.ljust(30) + " " + str(curr).rjust(10) + "  (" + sign + str(diff) + ")")
-              else:
-                  delta_rows.append("  " + table.ljust(30) + " " + str(curr or "—").rjust(10))
-
-          unmatched = report["unmatched_players"]
-          unmatched_lines = "\n".join(
-              "  - " + u["raw_name"] + " (" + u["source"] + ", " + u["method"] + ")"
-              for u in unmatched[:50]
-          )
-          if len(unmatched) > 50:
-              unmatched_lines += "\n  ... and " + str(len(unmatched) - 50) + " more"
-
-          body = "\n".join([
-              "NFL Data Refresh Complete — " + report["run_at"][:10],
-              "",
-              "ROW COUNT CHANGES",
-              "\n".join(delta_rows),
-              "",
-              "UNMATCHED PLAYERS (" + str(report["unmatched_count"]) + " total)",
-              unmatched_lines or "  None",
-              "",
-              "DATA AUDIT (" + str(n_warn) + " warnings)",
-              audit_out[:4000],
-              "",
-              "NFL CHECK OUTPUT",
-              check_out[:3000],
-          ])
-
-          resend.api_key = os.environ["RESEND_API_KEY"]
-          resend.Emails.send({
-              "from": "nfl-pipeline@" + os.environ["RESEND_DOMAIN"],
-              "to": ["arbrown83@gmail.com"],
-              "subject": "NFL Refresh complete — " + report["run_at"][:10] + (" (" + str(n_warn) + " audit warnings)" if n_warn else ""),
-              "text": body,
-          })
-          print("Report email sent.")
-          PYEOF
+          uv run python scripts/refresh_email.py \
+            --report "$REPORT_JSON" \
+            --previous /tmp/prev_counts.json \
+            --audit-json /tmp/nfl_audit.json \
+            --audit-text /tmp/nfl_audit.txt \
+            --check-text /tmp/nfl_check.txt \
+            --run-url "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_DOMAIN: ${{ secrets.RESEND_DOMAIN }}
+          REPORT_TO: arbrown83@gmail.com
           REPORT_JSON: ${{ env.REPORT_JSON }}
 
       - name: Send failure alert email
