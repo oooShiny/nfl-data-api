@@ -209,7 +209,7 @@ def check():
         FROM name_resolution GROUP BY method ORDER BY n DESC
     """).fetchall():
         pct = row[1] / total_nr * 100 if total_nr else 0
-        res_table.add_row(f"  name_resolution [{row[0]}]", f"{row[1]:,}", f"{total_nr:,}", f"{pct:.1f}%")
+        res_table.add_row(f"  name_resolution ({row[0]})", f"{row[1]:,}", f"{total_nr:,}", f"{pct:.1f}%")
 
     console.print(res_table)
 

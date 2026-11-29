@@ -2033,8 +2033,15 @@ def load_historical_season_stats(con: duckdb.DuckDBPyConnection) -> None:
 
 # ── Name resolution back-fill ────────────────────────────────────────────────
 
+# name_resolution methods whose match is trusted enough to write an ID. fuzzy_review
+# (0.72-0.88 similarity) is waiting for review (`nfl review` / `nfl ai-review`) and
+# is often a different player with the same surname, so it is left unresolved.
+TRUSTED_RESOLUTION_METHODS = ("id_anchor", "fuzzy", "manual", "llm_accepted")
+
+
 def apply_name_resolution(con: duckdb.DuckDBPyConnection) -> None:
-    """Back-fill player ID columns in ref tables using resolved name_resolution data."""
+    """Back-fill player ID columns in ref tables from trusted name_resolution matches."""
+    trusted = ", ".join(f"'{m}'" for m in TRUSTED_RESOLUTION_METHODS)
     updates = [
         ("ref_combine",     "player_id", "player_name", "ref_combine"),
         ("ref_contracts",   "player_id", "player_name", "ref_contracts"),
@@ -2049,6 +2056,7 @@ def apply_name_resolution(con: duckdb.DuckDBPyConnection) -> None:
             WHERE t.{name_col} = nr.raw_name
               AND nr.source = '{source}'
               AND nr.resolved_gsis_id IS NOT NULL
+              AND nr.method IN ({trusted})
               AND t.{id_col} IS NULL
         """)
         n = con.execute(f"SELECT COUNT(*) FROM {table} WHERE {id_col} IS NOT NULL").fetchone()[0]

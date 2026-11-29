@@ -233,3 +233,17 @@ def test_rosters_give_old_players_one_id(con):
     # Not in dim_players: one placeholder across teams.
     assert by[("Ed West", "GB")] == by[("Ed West", "KC")] and by[("Ed West", "GB")].startswith("hist_")
     assert by[("No Birthday", "NE")].startswith("hist_")
+
+
+def test_name_resolution_applies_only_trusted_matches(con):
+    c, _ = con
+    c.execute("INSERT INTO ref_combine (season, player_name) VALUES "
+              "(2018, 'Jalen Hurts'), (2018, 'Saquon Barkley'), (2018, 'Darius Hurts'), (2018, 'S. Barkley')")
+    c.execute("""INSERT INTO name_resolution VALUES
+        ('Jalen Hurts',    'ref_combine', '00-1', 'Jalen Hurts',    1.0,  'fuzzy'),
+        ('Saquon Barkley', 'ref_combine', '00-2', 'Saquon Barkley', 1.0,  'manual'),
+        ('Darius Hurts',   'ref_combine', '00-1', 'Jalen Hurts',    0.75, 'fuzzy_review'),
+        ('S. Barkley',     'ref_combine', NULL,   NULL,             0.0,  'rejected')""")
+    loader.apply_name_resolution(c)
+    assert dict(c.execute("SELECT player_name, player_id FROM ref_combine").fetchall()) == {
+        "Jalen Hurts": "00-1", "Saquon Barkley": "00-2", "Darius Hurts": None, "S. Barkley": None}
