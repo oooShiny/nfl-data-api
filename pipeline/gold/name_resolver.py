@@ -305,9 +305,11 @@ def get_review_candidates(con: duckdb.DuckDBPyConnection) -> list[tuple]:
 
 # ── Year check ───────────────────────────────────────────────────────────────
 # A name from a ref table and the player it was matched to should line up in
-# time: a combine or draft year is the player's draft/rookie year, a first
-# contract is signed around then, a trade happens during his career. Checking
-# past reviews this way caught about 1 in 4 accepted matches as wrong.
+# time: a combine or draft year is the player's draft/rookie year, no contract
+# is signed before his career, a trade happens during it. Checking past reviews
+# this way caught about 1 in 4 accepted matches as wrong. A conflict is final
+# (ai-review records year_rejected), so a rule only says "conflict" when the
+# years rule the player out; when they can't tell, it says "unknown".
 
 _REF_CONTEXT = {
     "ref_combine":     ("combine year",
@@ -350,9 +352,15 @@ def year_check(ctx: dict) -> str:
     if source in ("ref_combine", "ref_draft_picks"):
         ok = abs(ref_year - start) <= 1
     elif source == "ref_contracts":
-        ok = abs(ref_year - start) <= 2
+        # The earliest contract on file can be a veteran's later deal, so a late
+        # one proves nothing; only a contract before his career is a conflict.
+        if ref_year > start + 2:
+            return "unknown"
+        ok = ref_year >= start - 2
     elif source == "ref_trades":
-        ok = start - 1 <= ref_year <= start + 15
+        if ref_year > start + 15:   # a long career, or someone else: can't tell
+            return "unknown"
+        ok = ref_year >= start - 1
     else:
         return "unknown"
     return "fit" if ok else "conflict"

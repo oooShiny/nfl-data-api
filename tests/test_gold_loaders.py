@@ -313,3 +313,13 @@ def test_ai_review_and_accept_check_years(con, tmp_path, monkeypatch):
         nr.accept_match(c, "James Hurts", "ref_combine", "00-1")
     nr.accept_match(c, "James Hurts", "ref_combine", "00-1", force=True)
     assert c.execute("SELECT method FROM name_resolution WHERE raw_name = 'James Hurts'").fetchone()[0] == "manual"
+
+
+def test_year_check_contracts_only_conflict_before_the_career():
+    from pipeline.gold.name_resolver import year_check
+    ctx = lambda year: {"source": "ref_contracts", "ref_year": year, "draft_year": 2018, "rookie_year": 2018}
+    # Chim Okorafor: earliest contract on file 2023, rookie 2018 -> can't tell, stays pending.
+    assert [year_check(ctx(y)) for y in (2014, 2016, 2018, 2020, 2023)] == [
+        "conflict", "fit", "fit", "fit", "unknown"]
+    trade = lambda year: {"source": "ref_trades", "ref_year": year, "draft_year": 2018, "rookie_year": 2018}
+    assert [year_check(trade(y)) for y in (2015, 2017, 2030, 2034)] == ["conflict", "fit", "fit", "unknown"]
