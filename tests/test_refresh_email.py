@@ -25,6 +25,8 @@ def test_changed_tables_come_first_and_are_highlighted():
     assert body.index("fact_plays") < body.index("Unchanged (1)") < body.index("dim_games 100")
     assert "&lt;week 18&gt;" in body  # escaped
     assert "Gold Layer Row Counts" not in body and "Name Resolution Coverage" in body
+    assert body.index("fuzzy_review = weaker match") < body.index("<pre")  # legend above the tables
+    assert "fuzzy_review = weaker match" in text
     assert "* fact_plays" in text and "900 ->" in text
 
     subject, *_ = refresh_email.build_email(report, {"row_counts": report["row_counts"]}, [], "", "")

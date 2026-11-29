@@ -24,6 +24,23 @@ PRE = ("font-family:Menlo,Consolas,monospace;font-size:11px;line-height:1.3;back
        "padding:10px;border-radius:6px;overflow-x:auto;white-space:pre;")
 
 
+# A reminder of what the nfl check tables mean, shown above them in the email.
+CHECK_LEGEND = [
+    ("Name Resolution Coverage",
+     "Reference tables that come with player names only (combine, contracts, draft picks, trades): "
+     "Resolved = rows matched to a player ID (gsis_id). The unmatched ones are mostly players who "
+     "never played an NFL game (undrafted combine invites, picks who never made a roster)."),
+    ("name_resolution (method)",
+     "The name-matching lookup table, by how each name was matched: id_anchor = play-by-play name "
+     "that already had an ID (just gets the full name); fuzzy = name-only match at 0.88+ similarity, "
+     "used automatically; fuzzy_review = weaker match (0.72-0.88), NOT used until reviewed with "
+     "nfl review / nfl ai-review; manual / llm_accepted = reviewed and used; rejected / llm_rejected "
+     "= reviewed, no match."),
+    ("Key Column Null Rates",
+     "Sanity check that key ID and name columns are filled in; anything above ~0% is worth a look."),
+]
+
+
 def count_changes(prev: dict, curr: dict) -> dict:
     """Split tables into changed (with previous and current counts), new,
     removed and unchanged."""
@@ -151,8 +168,12 @@ def build_email(report: dict, prev: dict, audit: list, audit_text: str, check_te
         h.append('<p style="margin:0;">None.</p>')
 
     if check_text:
-        h.append(f'<h3 style="margin:20px 0 6px;">Name resolution (nfl check)</h3><pre style="{PRE}">'
-                 f"{html.escape(check_text[:6000])}</pre>")
+        h.append('<h3 style="margin:20px 0 6px;">Name resolution (nfl check)</h3>'
+                 '<table style="border-collapse:collapse;font-size:12px;color:#57606a;margin:0 0 8px;">'
+                 + "".join(f'<tr><td style="padding:2px 10px 2px 0;vertical-align:top;white-space:nowrap;">'
+                           f'<b>{html.escape(k)}</b></td><td style="padding:2px 0;">{html.escape(v)}</td></tr>'
+                           for k, v in CHECK_LEGEND)
+                 + f'</table><pre style="{PRE}">{html.escape(check_text[:6000])}</pre>')
     h.append("</div>")
 
     # ── Plain text fallback ─────────────────────────────────────────────────
@@ -177,7 +198,7 @@ def build_email(report: dict, prev: dict, audit: list, audit_text: str, check_te
     t += [f"  - {u['raw_name']} ({u['source']}, {u['method']})" for u in unmatched[:50]] or ["  None"]
     if len(unmatched) > 50:
         t.append(f"  ... and {len(unmatched) - 50:,} more")
-    t += ["", "NFL CHECK OUTPUT", check_text[:3000]]
+    t += ["", "NFL CHECK OUTPUT"] + [f"  {k}: {v}" for k, v in CHECK_LEGEND] + ["", check_text[:3000]]
     return subject, "\n".join(h), "\n".join(t)
 
 
