@@ -166,6 +166,49 @@ def test_player_season_stats_keep_playoff_players_in_reg(tmp_path, monkeypatch):
     assert rows == [("00-B", "REG", 670), ("00-M", "POST", 43), ("00-M", "REG", 583), ("00-M", "REG+POST", 626)]
 
 
+def test_pfr_adv_keeps_each_players_own_row(tmp_path, monkeypatch):
+    import duckdb
+    import polars as pl
+
+    from pipeline.gold import loader
+    from pipeline.gold.schema import SCHEMA_SQL
+
+    con = duckdb.connect()
+    con.execute(SCHEMA_SQL)
+    con.execute("INSERT INTO dim_players (gsis_id, display_name, pfr_id) VALUES ('00-T', 'Tim Trade', 'TradTi00')")
+    for d in ("pfr_advstats", "rosters", "weekly_rosters"):
+        (tmp_path / d).mkdir()
+    cols = ["season", "pfr_id", "player", "tm", "age", "pos", "g", "gs", "att", "yds", "td", "x1d",
+            "ybc", "ybc_att", "yac", "yac_att", "brk_tkl", "att_br", "loaded"]
+
+    def row(pfr_id, player, tm, g, att):
+        return {c: None for c in cols} | dict(season=2024, pfr_id=pfr_id, player=player, tm=tm, g=g, att=att)
+
+    pl.DataFrame([
+        # Two players named Dan Long: nflverse gives each id both players' rows.
+        row("LongDa01", "Dan Long", "LA", 8, 30), row("LongDa01", "Dan Long", "TEN", 14, 90),
+        row("LongDa02", "Dan Long", "LA", 8, 30), row("LongDa02", "Dan Long", "TEN", 14, 90),
+        # A traded player: the combined row plus one per team.
+        row("TradTi00", "Tim Trade", "2TM", 12, 100), row("TradTi00", "Tim Trade", "MIA", 5, 40),
+        row("TradTi00", "Tim Trade", "NYG", 7, 60),
+        # No roster entry: the combined row.
+        row("NoneNo00", "No Roster", "CHI", 3, 10), row("NoneNo00", "No Roster", "2TM", 6, 20),
+    ], schema={c: (pl.Float64 if c not in ("pfr_id", "player", "tm", "pos") else pl.Utf8) for c in cols}
+    ).write_parquet(tmp_path / "pfr_advstats" / "advstats_season_rush.parquet")
+    # The season roster has the traded player under his last team only (no
+    # pfr_id, so matched through dim_players); the weekly roster has both.
+    pl.DataFrame({"season": [2024] * 3, "team": ["TEN", "LA", "NYG"], "pfr_id": ["LongDa01", "LongDa02", None],
+                  "gsis_id": [None, None, "00-T"]}).write_parquet(tmp_path / "rosters" / "roster_2024.parquet")
+    pl.DataFrame({"season": [2024] * 2, "team": ["MIA", "NYG"], "pfr_id": [None, None],
+                  "gsis_id": ["00-T", "00-T"]}).write_parquet(tmp_path / "weekly_rosters" / "roster_weekly_2024.parquet")
+    monkeypatch.setattr(loader, "SILVER_DIR", tmp_path)
+    loader.load_ref_pfr_adv_rush(con)
+
+    rows = con.execute("SELECT pfr_id, team, games, attempts FROM ref_pfr_adv_rush ORDER BY 1").fetchall()
+    assert rows == [("LongDa01", "TEN", 14, 90), ("LongDa02", "LA", 8, 30),
+                    ("NoneNo00", "2TM", 6, 20), ("TradTi00", "2TM", 12, 100)]
+
+
 def test_rosters_give_old_players_one_id(con):
     c, silver = con
     c.execute("INSERT INTO dim_players (gsis_id, display_name, birth_date) VALUES "

@@ -982,6 +982,49 @@ def load_ref_pfr_rosters(con: duckdb.DuckDBPyConnection) -> None:
     console.print(f"  [green]✓[/green] ref_pfr_rosters: {n:,} rows")
 
 
+def _pfr_adv_rows(con: duckdb.DuckDBPyConnection, path, team_col: str, size_col: str = "g") -> str:
+    """One row per (season, pfr_id) from a PFR advanced season file, as a
+    subquery for the ref_pfr_adv_* loaders.
+
+    The file can hold several rows for one pfr_id: a traded player has a
+    combined '2TM'/'3TM' row plus one per team, and nflverse gives players who
+    share a name each other's rows (both David Longs' ids carry the Rams DB
+    and the Titans LB). Keep the row that fits the player's rosters that
+    season (a team row if he was on that team, a combined row if he was on
+    two or more), preferring the combined row; with no roster match, the
+    combined row, then the most games (size_col).
+    """
+    # Season rosters list a traded player under his last team only; the
+    # weekly rosters (2002+) have every team he was on.
+    roster_globs = [g for g in (SILVER_DIR / "rosters" / "roster_*.parquet",
+                                SILVER_DIR / "weekly_rosters" / "roster_weekly_*.parquet")
+                    if list(g.parent.glob(g.name))]
+    if roster_globs:
+        has_players = con.execute(
+            "SELECT count(*) FROM information_schema.tables WHERE table_name = 'dim_players'").fetchone()[0]
+        by_gsis = ("UNION SELECT r.season, p.pfr_id, r.team FROM r JOIN dim_players p ON p.gsis_id = r.gsis_id "
+                   "WHERE p.pfr_id IS NOT NULL") if has_players else ""
+        teams = f"""
+            WITH r AS (SELECT season, pfr_id, gsis_id,
+                              CASE team WHEN 'AZ' THEN 'ARI' WHEN 'WSH' THEN 'WAS' ELSE team END AS team
+                       FROM read_parquet({[str(g) for g in roster_globs]}, union_by_name=true))
+            SELECT season, pfr_id, team FROM r WHERE pfr_id IS NOT NULL {by_gsis}"""
+    else:
+        teams = "SELECT NULL::INT AS season, NULL::VARCHAR AS pfr_id, NULL::VARCHAR AS team WHERE false"
+    return f"""(
+        WITH src AS (SELECT * FROM read_parquet('{path}') WHERE pfr_id IS NOT NULL AND season IS NOT NULL),
+        teams AS (SELECT season, pfr_id, list(DISTINCT team) AS teams FROM ({teams}) GROUP BY ALL)
+        SELECT src.* FROM src LEFT JOIN teams t USING (season, pfr_id)
+        QUALIFY row_number() OVER (
+            PARTITION BY src.season, src.pfr_id
+            ORDER BY CASE WHEN t.teams IS NULL THEN 0
+                          WHEN src.{team_col} LIKE '_TM' THEN len(t.teams) > 1
+                          ELSE list_contains(t.teams, src.{team_col}) END::INT DESC,
+                     (src.{team_col} LIKE '_TM')::INT DESC,
+                     src.{size_col}::DOUBLE DESC NULLS LAST, src.{team_col}) = 1
+    )"""
+
+
 def load_ref_pfr_adv_pass(con: duckdb.DuckDBPyConnection) -> None:
     files = _silver_files("pfr_advstats")
     f = next((p for p in files if p.name == "advstats_season_pass.parquet"), None)
@@ -1028,7 +1071,7 @@ def load_ref_pfr_adv_pass(con: duckdb.DuckDBPyConnection) -> None:
             rpo_rush_yards::INTEGER,
             pa_pass_att::SMALLINT,
             pa_pass_yards::INTEGER
-        FROM read_parquet('{f}')
+        FROM {_pfr_adv_rows(con, f, 'team', 'pass_attempts')}
         WHERE pfr_id IS NOT NULL AND season IS NOT NULL
     """)
     n = con.execute("SELECT COUNT(*) FROM ref_pfr_adv_pass").fetchone()[0]
@@ -1063,7 +1106,7 @@ def load_ref_pfr_adv_rush(con: duckdb.DuckDBPyConnection) -> None:
             brk_tkl::SMALLINT   AS broken_tackles,
             att_br              AS attempts_per_broken_tackle,
             loaded              AS loaded_at
-        FROM read_parquet('{f}')
+        FROM {_pfr_adv_rows(con, f, 'tm', 'g')}
         WHERE pfr_id IS NOT NULL AND season IS NOT NULL
     """)
     n = con.execute("SELECT COUNT(*) FROM ref_pfr_adv_rush").fetchone()[0]
@@ -1104,7 +1147,7 @@ def load_ref_pfr_adv_rec(con: duckdb.DuckDBPyConnection) -> None:
             int::SMALLINT       AS interceptions_when_targeted,
             rat                 AS passer_rating_when_targeted,
             loaded              AS loaded_at
-        FROM read_parquet('{f}')
+        FROM {_pfr_adv_rows(con, f, 'tm', 'g')}
         WHERE pfr_id IS NOT NULL AND season IS NOT NULL
     """)
     n = con.execute("SELECT COUNT(*) FROM ref_pfr_adv_rec").fetchone()[0]
@@ -1150,7 +1193,7 @@ def load_ref_pfr_adv_def(con: duckdb.DuckDBPyConnection) -> None:
             m_tkl_percent       AS missed_tackle_pct,
             bats::SMALLINT      AS batted_passes,
             loaded              AS loaded_at
-        FROM read_parquet('{f}')
+        FROM {_pfr_adv_rows(con, f, 'tm', 'g')}
         WHERE pfr_id IS NOT NULL AND season IS NOT NULL
     """)
     n = con.execute("SELECT COUNT(*) FROM ref_pfr_adv_def").fetchone()[0]
