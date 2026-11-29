@@ -415,17 +415,24 @@ def review(
         ORDER BY source, confidence DESC
         LIMIT {limit}
     """).fetchall()
-    con.close()
 
     if not rows:
+        con.close()
         console.print("[green]No rows pending review.[/green]")
         return
 
-    t = RichTable("Raw name", "Source", "Suggested match", "gsis_id", "Confidence %")
+    from rich.markup import escape
+    from pipeline.gold.name_resolver import describe_years, match_context, year_check
+    t = RichTable("Raw name", "Source", "Suggested match", "gsis_id", "Confidence %", "Years")
     for row in rows:
         pct = row[4]
         color = "green" if pct >= 85 else "yellow" if pct >= 78 else "red"
-        t.add_row(row[0], row[1], row[2] or "—", row[3] or "—", f"[{color}]{pct}[/{color}]")
+        ctx = match_context(con, row[0], row[1], row[3])
+        fit = year_check(ctx)
+        ycolor = {"fit": "green", "conflict": "red"}.get(fit, "dim")
+        years = f"[{ycolor}]{fit}[/{ycolor}]: {escape(describe_years(ctx))}"
+        t.add_row(escape(row[0]), row[1], escape(row[2] or "—"), row[3] or "—", f"[{color}]{pct:.1f}[/{color}]", years)
+    con.close()
     console.print(t)
     console.print(f"\n[dim]{len(rows)} rows shown. Accept with: nfl accept \"<raw_name>\" \"<source>\" \"<gsis_id>\"[/dim]")
 
@@ -435,15 +442,16 @@ def accept(
     raw_name: Annotated[str, typer.Argument()],
     source: Annotated[str, typer.Argument()],
     gsis_id: Annotated[str, typer.Argument()],
+    force: Annotated[bool, typer.Option("--force", help="Accept even if the years don't fit")] = False,
 ):
-    """Manually accept a fuzzy_review match."""
+    """Manually accept a fuzzy_review match (refused if the years don't fit, unless --force)."""
     from pipeline.config import GOLD_DB
     from pipeline.gold.loader import get_connection
     from pipeline.gold.name_resolver import accept_match
 
     con = get_connection()
     try:
-        accept_match(con, raw_name, source, gsis_id)
+        accept_match(con, raw_name, source, gsis_id, force=force)
         console.print(f"[green]✓[/green] Accepted: {raw_name!r} → {gsis_id}")
     except ValueError as e:
         console.print(f"[red]Error:[/red] {e}")
@@ -470,7 +478,7 @@ def reject(
 @app.command(name="save-reviews")
 def save_reviews_cmd():
     """Save every reviewed name match in the database (manual, llm_accepted, rejected,
-    llm_rejected) to data/name_resolution_reviews.csv. nfl accept / reject / ai-review
+    llm_rejected, year_rejected) to data/name_resolution_reviews.csv. nfl accept / reject / ai-review
     save as they go; this is for decisions made before that, or straight in SQL."""
     from pipeline.config import GOLD_DB
     from pipeline.gold.name_resolver import REVIEWS_FILE, export_reviews
@@ -558,6 +566,7 @@ def ai_review(
     console.print(f"[bold]Results{'  (dry run)' if is_dry else ''}:[/bold]")
     console.print(f"  [green]✓  Accepted:[/green]  {counts['accepted']:,}")
     console.print(f"  [red]✗  Rejected:[/red]  {counts['rejected']:,}")
+    console.print(f"  [red]✗  Rejected, years don't fit (model not asked):[/red]  {counts['year_rejected']:,}")
     console.print(f"  [yellow]?  Uncertain:[/yellow] {counts['uncertain']:,}")
 
     if preview:
@@ -612,7 +621,7 @@ def report(
     unmatched = con.execute("""
         SELECT raw_name, source, method
         FROM name_resolution
-        WHERE method IN ('rejected', 'llm_rejected')
+        WHERE method IN ('rejected', 'llm_rejected', 'year_rejected')
         ORDER BY source, raw_name
     """).fetchall()
     unmatched_list = [{"raw_name": r[0], "source": r[1], "method": r[2]} for r in unmatched]

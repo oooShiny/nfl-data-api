@@ -34,8 +34,9 @@ CHECK_LEGEND = [
      "The name-matching lookup table, by how each name was matched: id_anchor = play-by-play name "
      "that already had an ID (just gets the full name); fuzzy = name-only match at 0.88+ similarity, "
      "used automatically; fuzzy_review = weaker match (0.72-0.88), NOT used until reviewed with "
-     "nfl review / nfl ai-review; manual / llm_accepted = reviewed and used; rejected / llm_rejected "
-     "= reviewed, no match."),
+     "nfl review / nfl ai-review; manual / llm_accepted = reviewed and used (an AI match only when "
+     "the years fit); rejected / llm_rejected = reviewed, no match; year_rejected = the source's year "
+     "doesn't fit the suggested player's career."),
     ("Key Column Null Rates",
      "Sanity check that key ID and name columns are filled in; anything above ~0% is worth a look."),
 ]
