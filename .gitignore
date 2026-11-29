@@ -1,6 +1,7 @@
 # Data layers (large parquet + DuckDB warehouse, ~1.4GB — rebuildable via `nfl run`)
 /data/*
 !data/last_run_counts.json
+!data/name_resolution_reviews.csv
 
 # Bronze parquet for local historical sources (1970+, not part of nflverse releases,
 # not accessible from Fly — committed so the pipeline can run without the source volume)

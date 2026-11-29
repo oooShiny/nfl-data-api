@@ -178,6 +178,8 @@ def run_llm_review(
             progress.advance(task)
 
     if not dry_run and updates:
+        from pipeline.gold.name_resolver import save_reviews
+        save_reviews([(raw_name, source, method, gsis_id) for method, raw_name, source, gsis_id, _ in updates])
         for method, raw_name, source, gsis_id, canonical_name in updates:
             if method == "llm_accepted":
                 con.execute("""

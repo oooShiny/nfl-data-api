@@ -467,6 +467,24 @@ def reject(
     con.close()
 
 
+@app.command(name="save-reviews")
+def save_reviews_cmd():
+    """Save every reviewed name match in the database (manual, llm_accepted, rejected,
+    llm_rejected) to data/name_resolution_reviews.csv. nfl accept / reject / ai-review
+    save as they go; this is for decisions made before that, or straight in SQL."""
+    from pipeline.config import GOLD_DB
+    from pipeline.gold.name_resolver import REVIEWS_FILE, export_reviews
+
+    if not GOLD_DB.exists():
+        console.print("[red]Database not found.[/red]")
+        raise typer.Exit(1)
+    import duckdb as _duckdb
+    con = _duckdb.connect(str(GOLD_DB), read_only=True)
+    n = export_reviews(con)
+    con.close()
+    console.print(f"[green]✓[/green] {n:,} reviewed matches saved to {REVIEWS_FILE.relative_to(REVIEWS_FILE.parents[1])}. Commit it to use them in the weekly refresh.")
+
+
 @app.command(name="ai-review")
 def ai_review(
     model:   Annotated[str,        typer.Option("--model",   "-m")] = "google/gemma-4-26b-a4b",
