@@ -220,22 +220,22 @@ TABLES: dict[str, dict[str, str]] = {
     "ref_pfr_adv_pass": {
         "description": "PFR advanced passing season totals: drops, bad throws, pressures, pocket time, RPO and play-action splits.",
         "coverage": "2018-present.",
-        "notes": "Keyed by pfr_id; join dim_players.pfr_id for gsis_id.",
+        "notes": "Keyed by pfr_id; join dim_players.pfr_id for gsis_id. One row per player and season: a traded player's row is PFR's combined one (team '2TM'/'3TM').",
     },
     "ref_pfr_adv_rush": {
         "description": "PFR advanced rushing: yards before/after contact, broken tackles.",
         "coverage": "2018-present.",
-        "notes": "Keyed by pfr_id.",
+        "notes": "Keyed by pfr_id. One row per player and season: a traded player's row is PFR's combined one (team '2TM'/'3TM').",
     },
     "ref_pfr_adv_rec": {
         "description": "PFR advanced receiving: ADOT, YBC/YAC, broken tackles, drops, passer rating when targeted.",
         "coverage": "2018-present.",
-        "notes": "Keyed by pfr_id.",
+        "notes": "Keyed by pfr_id. One row per player and season: a traded player's row is PFR's combined one (team '2TM'/'3TM').",
     },
     "ref_pfr_adv_def": {
         "description": "PFR advanced defense: coverage allowed, pressures, blitzes, missed tackles.",
         "coverage": "2018-present.",
-        "notes": "Keyed by pfr_id.",
+        "notes": "Keyed by pfr_id. One row per player and season: a traded player's row is PFR's combined one (team '2TM'/'3TM').",
     },
     "ref_pfr_rosters": {
         "description": "PFR season rosters with approximate value (AV), games played, games started, salary. The only table with actual games started per player-season.",
