@@ -247,3 +247,29 @@ def test_name_resolution_applies_only_trusted_matches(con):
     loader.apply_name_resolution(c)
     assert dict(c.execute("SELECT player_name, player_id FROM ref_combine").fetchall()) == {
         "Jalen Hurts": "00-1", "Saquon Barkley": "00-2", "Darius Hurts": None, "S. Barkley": None}
+
+
+def test_saved_reviews_survive_a_rebuild(con, tmp_path, monkeypatch):
+    from pipeline.gold import name_resolver as nr
+    c, _ = con
+    monkeypatch.setattr(nr, "REVIEWS_FILE", tmp_path / "reviews.csv")
+    c.execute("""INSERT INTO name_resolution VALUES
+        ('J. Hurts',     'ref_combine', '00-1', 'Jalen Hurts', 0.80, 'fuzzy_review'),
+        ('Darius Hurts', 'ref_combine', '00-1', 'Jalen Hurts', 0.75, 'fuzzy_review'),
+        ('S Barkley',    'ref_combine', '00-2', 'Saquon Barkley', 0.80, 'fuzzy_review')""")
+    nr.accept_match(c, "J. Hurts", "ref_combine", "00-1")
+    nr.reject_match(c, "Darius Hurts", "ref_combine")
+    nr.save_reviews([("Gone Player", "ref_combine", "rejected", None),       # name no longer in the data
+                     ("S Barkley", "ref_combine", "llm_accepted", "00-404")])  # id not in dim_players
+
+    # A rebuild starts again from fuzzy matching; the saved decisions are re-applied.
+    c.execute("UPDATE name_resolution SET method = 'fuzzy_review', confidence = 0.8")
+    nr.apply_saved_reviews(c)
+    assert c.execute("SELECT raw_name, method, resolved_gsis_id, canonical_name FROM name_resolution ORDER BY 1").fetchall() == [
+        ("Darius Hurts", "rejected", None, None),
+        ("J. Hurts", "manual", "00-1", "Jalen Hurts"),
+        ("S Barkley", "fuzzy_review", "00-2", "Saquon Barkley")]
+    assert set(nr.load_reviews()) == {("J. Hurts", "ref_combine"), ("Darius Hurts", "ref_combine"),
+                                      ("Gone Player", "ref_combine"), ("S Barkley", "ref_combine")}
+    with pytest.raises(ValueError):
+        nr.save_reviews([("X", "ref_combine", "fuzzy", "00-1")])

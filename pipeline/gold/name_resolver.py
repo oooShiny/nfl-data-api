@@ -6,9 +6,17 @@ Two resolution strategies:
 
 The resulting table maps (raw_name, source) → (resolved_gsis_id, canonical_name,
 confidence, method) and is used by views and downstream queries.
+
+Review decisions (nfl accept / nfl reject / nfl ai-review) are saved to
+data/name_resolution_reviews.csv, which is committed, and re-applied every time
+the table is built, so they survive rebuilds and reach the weekly refresh.
 """
 
 from __future__ import annotations
+
+import csv
+from datetime import date
+from pathlib import Path
 
 import duckdb
 from rapidfuzz import process, fuzz
@@ -22,6 +30,10 @@ from pipeline.silver.name_normalizer import (
 )
 
 console = Console()
+
+REVIEWS_FILE = Path(__file__).resolve().parents[2] / "data" / "name_resolution_reviews.csv"
+REVIEW_FIELDS = ["raw_name", "source", "method", "gsis_id", "reviewed_on"]
+REVIEWED_METHODS = ("manual", "llm_accepted", "rejected", "llm_rejected")
 
 # Confidence thresholds
 AUTO_ACCEPT  = 0.88   # auto-match, no review needed
@@ -135,6 +147,7 @@ def build_name_resolution(con: duckdb.DuckDBPyConnection, rebuild: bool = False)
     existing = con.execute("SELECT COUNT(*) FROM name_resolution").fetchone()[0]
     if existing > 0 and not rebuild:
         console.print(f"  [dim]name_resolution: {existing:,} rows already present, skipping (use --rebuild to force)[/dim]")
+        apply_saved_reviews(con)
         return
 
     if rebuild:
@@ -212,8 +225,72 @@ def build_name_resolution(con: duckdb.DuckDBPyConnection, rebuild: bool = False)
 
     console.print(f"  [green]✓[/green] Fuzzy: {auto_n:,} auto-matched  |  {review_n:,} need review  |  {miss_n:,} no match")
 
+    apply_saved_reviews(con)
     total = con.execute("SELECT COUNT(*) FROM name_resolution").fetchone()[0]
     console.print(f"  [bold green]✓[/bold green] name_resolution: {total:,} total rows")
+
+
+# ── Saved review decisions ───────────────────────────────────────────────────
+
+def load_reviews(path: Path | None = None) -> dict[tuple[str, str], dict]:
+    """Saved decisions keyed by (raw_name, source)."""
+    path = path or REVIEWS_FILE
+    if not path.exists():
+        return {}
+    with path.open(newline="") as f:
+        return {(r["raw_name"], r["source"]): r for r in csv.DictReader(f)}
+
+
+def save_reviews(decisions: list[tuple[str, str, str, str | None]], path: Path | None = None) -> None:
+    """Add or replace saved decisions: (raw_name, source, method, gsis_id).
+    method is one of REVIEWED_METHODS; gsis_id is None for rejections."""
+    path = path or REVIEWS_FILE
+    reviews = load_reviews(path)
+    today = date.today().isoformat()
+    for raw_name, source, method, gsis_id in decisions:
+        if method not in REVIEWED_METHODS:
+            raise ValueError(f"not a review decision: {method!r}")
+        reviews[(raw_name, source)] = {"raw_name": raw_name, "source": source, "method": method,
+                                       "gsis_id": gsis_id or "", "reviewed_on": today}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=REVIEW_FIELDS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(sorted(reviews.values(), key=lambda r: (r["source"], r["raw_name"])))
+
+
+def apply_saved_reviews(con: duckdb.DuckDBPyConnection, path: Path | None = None) -> None:
+    """Overwrite name_resolution rows with the saved review decisions. A decision
+    whose name is no longer in the data, or whose accepted gsis_id isn't in
+    dim_players, is skipped."""
+    reviews = load_reviews(path)
+    if not reviews:
+        return
+    con.execute("CREATE OR REPLACE TEMP TABLE _saved_reviews (raw_name VARCHAR, source VARCHAR, method VARCHAR, gsis_id VARCHAR)")
+    con.executemany("INSERT INTO _saved_reviews VALUES (?, ?, ?, ?)",
+                    [(r["raw_name"], r["source"], r["method"], r["gsis_id"] or None) for r in reviews.values()])
+    applied = con.execute("""
+        UPDATE name_resolution nr
+        SET method = s.method,
+            resolved_gsis_id = s.gsis_id,
+            canonical_name = p.display_name,
+            confidence = CASE WHEN s.gsis_id IS NULL THEN 0.0 ELSE 1.0 END
+        FROM _saved_reviews s LEFT JOIN dim_players p ON p.gsis_id = s.gsis_id
+        WHERE nr.raw_name = s.raw_name AND nr.source = s.source
+          AND (s.gsis_id IS NULL OR p.gsis_id IS NOT NULL)
+    """).fetchone()[0]
+    con.execute("DROP TABLE _saved_reviews")
+    console.print(f"  [green]✓[/green] Saved reviews: {applied:,} of {len(reviews):,} applied")
+
+
+def export_reviews(con: duckdb.DuckDBPyConnection, path: Path | None = None) -> int:
+    """Save every reviewed row currently in name_resolution to the reviews file."""
+    rows = con.execute(f"""
+        SELECT raw_name, source, method, resolved_gsis_id FROM name_resolution
+        WHERE method IN {REVIEWED_METHODS}
+    """).fetchall()
+    save_reviews(rows, path)
+    return len(rows)
 
 
 def get_review_candidates(con: duckdb.DuckDBPyConnection) -> list[tuple]:
@@ -238,6 +315,7 @@ def accept_match(con: duckdb.DuckDBPyConnection, raw_name: str, source: str, gsi
         SET resolved_gsis_id = ?, canonical_name = ?, method = 'manual', confidence = 1.0
         WHERE raw_name = ? AND source = ?
     """, [gsis_id, canonical[0], raw_name, source])
+    save_reviews([(raw_name, source, "manual", gsis_id)])
 
 
 def reject_match(con: duckdb.DuckDBPyConnection, raw_name: str, source: str) -> None:
@@ -247,3 +325,4 @@ def reject_match(con: duckdb.DuckDBPyConnection, raw_name: str, source: str) -> 
         SET resolved_gsis_id = NULL, canonical_name = NULL, method = 'rejected', confidence = 0.0
         WHERE raw_name = ? AND source = ?
     """, [raw_name, source])
+    save_reviews([(raw_name, source, "rejected", None)])
