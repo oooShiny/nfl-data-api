@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-11-29T15:47:39.606318+00:00",
+  "run_at": "2026-11-29T16:38:06.929557+00:00",
   "row_counts": {
     "dim_players": 24872,
     "dim_teams": 39,
@@ -17,14 +17,18 @@
     "fact_depth_charts": 785615,
     "fact_injuries": 94584,
     "ref_combine": 8958,
-    "ref_contracts": 53991,
+    "ref_contracts": 53937,
     "ref_draft_picks": 12927,
     "ref_trades": 4975,
     "name_resolution": 21077
   },
   "resolution_methods": {
     "fuzzy": 11777,
-    "fuzzy_review": 1022,
-    "id_anchor": 8278
+    "fuzzy_review": 77,
+    "id_anchor": 8278,
+    "llm_accepted": 74,
+    "llm_rejected": 471,
+    "manual": 21,
+    "rejected": 379
   }
 }
