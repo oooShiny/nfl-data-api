@@ -1,15 +1,15 @@
 {
-  "run_at": "2026-11-29T22:27:53.258949+00:00",
+  "run_at": "2026-11-30T02:10:44.722129+00:00",
   "row_counts": {
     "dim_players": 26512,
     "dim_teams": 39,
     "dim_games": 13957,
-    "fact_game_scoring": 107786,
-    "fact_historical_plays": 827517,
-    "fact_plays": 1309989,
-    "fact_pass_plays": 536037,
-    "fact_rush_plays": 394136,
-    "fact_kick_plays": 321950,
+    "fact_game_scoring": 107808,
+    "fact_historical_plays": 862441,
+    "fact_plays": 1310508,
+    "fact_pass_plays": 536227,
+    "fact_rush_plays": 394310,
+    "fact_kick_plays": 322080,
     "fact_player_game_stats": 143516,
     "fact_weekly_rosters": 918036,
     "fact_rosters": 142735,
@@ -20,12 +20,12 @@
     "ref_contracts": 53937,
     "ref_draft_picks": 12927,
     "ref_trades": 4975,
-    "name_resolution": 21493
+    "name_resolution": 21495
   },
   "resolution_methods": {
     "fuzzy": 12206,
     "fuzzy_review": 163,
-    "id_anchor": 8281,
+    "id_anchor": 8283,
     "llm_accepted": 74,
     "llm_rejected": 418,
     "manual": 21,
