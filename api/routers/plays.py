@@ -31,7 +31,7 @@ def list_plays(
     db: duckdb.DuckDBPyConnection = Depends(get_db),
 ):
     """Play-by-play for every season with it: 1999 on from nflverse, before 1999
-    from Pro-Football-Reference (being back-filled season by season).
+    from Pro-Football-Reference for 1977-1998 (PFR has none earlier).
 
     Every row has the same columns: down, distance, field position, clock, score
     before and after, play type, yards, the description, and each player role
