@@ -1,10 +1,13 @@
 """LLM-assisted validation of fuzzy name matches using a local LM Studio model.
 
-Sends each review candidate to the local model and asks it to determine
-whether two names refer to the same NFL player.  Results:
-  YES       → auto-accept (promote to 'llm_accepted')
-  NO        → auto-reject (method = 'llm_rejected')
-  UNCERTAIN → leave in 'fuzzy_review' for human eyes
+Sends each review candidate to the local model, with what the source says
+about the name (year, position, school) and what dim_players says about the
+suggested player, and asks whether they are the same NFL player. Results:
+  years conflict  → rejected without asking (method = 'year_rejected')
+  YES, years fit  → accept (promote to 'llm_accepted')
+  YES, no year on one side → left in 'fuzzy_review' for human eyes
+  NO              → reject (method = 'llm_rejected')
+  UNCERTAIN       → left in 'fuzzy_review'
 """
 
 from __future__ import annotations
@@ -16,6 +19,8 @@ from typing import Literal
 
 import httpx
 from rich.console import Console
+
+from pipeline.gold.name_resolver import describe_years, match_context, year_check
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, MofNCompleteColumn
 
 console = Console()
@@ -31,6 +36,9 @@ Rules:
 - Common nicknames count as the same person (e.g. "Matt" = "Matthew", "Gabe" = "Gabriel", \
 "Frank" = "Franklin").
 - Jr./Sr./II suffixes that distinguish a father from his son are DIFFERENT people.
+- Different people often share a surname. Use the context: the year in the source \
+(combine, draft, first contract, trade) should fit the player's draft/rookie year, and \
+position and college should agree. A clear mismatch means NO.
 - If you are not confident, answer UNCERTAIN.
 
 Think through your reasoning, then end your response with EXACTLY these two lines:
@@ -93,14 +101,23 @@ def query_model(
     source: str,
     model: str = DEFAULT_MODEL,
     timeout: int = 30,
+    context: dict | None = None,
 ) -> tuple[Verdict, str]:
     """Ask the local LLM whether two names are the same player."""
-    user_msg = (
-        f'Name A: "{raw_name}"\n'
-        f'Name B: "{suggested_name}"\n'
-        f'Source context: {source}\n\n'
-        f'Are these the same NFL player?'
-    )
+    user_msg = f'Name A: "{raw_name}" (from {source})\n'
+    if context:
+        a = [f"{context['year_label'] or 'year'} {context['ref_year']}" if context["ref_year"] else None,
+             f"position {context['ref_position']}" if context["ref_position"] else None,
+             f"school {context['ref_college']}" if context["ref_college"] else None]
+        b = [f"drafted {context['draft_year']}" if context["draft_year"] else "undrafted or unknown draft year",
+             f"rookie season {context['rookie_year']}" if context["rookie_year"] else None,
+             f"position {context['position']}" if context["position"] else None,
+             f"college {context['college']}" if context["college"] else None]
+        user_msg += "  " + ("; ".join(x for x in a if x) or "no other details") + "\n"
+        user_msg += f'Name B: "{suggested_name}" (NFL player)\n  ' + "; ".join(x for x in b if x) + "\n\n"
+    else:
+        user_msg += f'Name B: "{suggested_name}"\n\n'
+    user_msg += "Are these the same NFL player?"
     payload = {
         "model": model,
         "messages": [
@@ -143,12 +160,12 @@ def run_llm_review(
 
     if not candidates:
         console.print("  [green]No rows pending LLM review.[/green]")
-        return {"accepted": 0, "rejected": 0, "uncertain": 0, "errors": 0}
+        return {"accepted": 0, "rejected": 0, "year_rejected": 0, "uncertain": 0, "errors": 0}, []
 
     console.print(f"  Model: [bold]{model}[/bold]")
     console.print(f"  Candidates: {len(candidates):,}  |  dry_run={dry_run}")
 
-    counts = {"accepted": 0, "rejected": 0, "uncertain": 0, "errors": 0}
+    counts = {"accepted": 0, "rejected": 0, "year_rejected": 0, "uncertain": 0, "errors": 0}
     updates = []        # (method, raw_name, source, gsis_id, canonical_name)
     decisions = []      # full log for preview/dry-run inspection
 
@@ -163,9 +180,19 @@ def run_llm_review(
         task = progress.add_task("Reviewing...", total=len(candidates))
 
         for raw_name, source, gsis_id, canonical_name, confidence in candidates:
-            verdict, reason = query_model(raw_name, canonical_name or "", source, model=model)
+            ctx = match_context(con, raw_name, source, gsis_id)
+            years = year_check(ctx)
+            if years == "conflict":
+                verdict, reason = "NO", f"years don't fit: {describe_years(ctx)}"
+            else:
+                verdict, reason = query_model(raw_name, canonical_name or "", source, model=model, context=ctx)
+                if verdict == "YES" and years != "fit":
+                    verdict, reason = "UNCERTAIN", f"model said yes, but no year to confirm it ({reason})"
 
-            if verdict == "YES":
+            if years == "conflict":
+                counts["year_rejected"] += 1
+                updates.append(("year_rejected", raw_name, source, None, None))
+            elif verdict == "YES":
                 counts["accepted"] += 1
                 updates.append(("llm_accepted", raw_name, source, gsis_id, canonical_name))
             elif verdict == "NO":
@@ -190,8 +217,8 @@ def run_llm_review(
             else:
                 con.execute("""
                     UPDATE name_resolution
-                    SET method = 'llm_rejected', resolved_gsis_id = NULL, canonical_name = NULL
+                    SET method = ?, resolved_gsis_id = NULL, canonical_name = NULL
                     WHERE raw_name = ? AND source = ?
-                """, [raw_name, source])
+                """, [method, raw_name, source])
 
     return counts, decisions

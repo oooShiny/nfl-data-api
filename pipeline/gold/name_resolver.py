@@ -33,7 +33,7 @@ console = Console()
 
 REVIEWS_FILE = Path(__file__).resolve().parents[2] / "data" / "name_resolution_reviews.csv"
 REVIEW_FIELDS = ["raw_name", "source", "method", "gsis_id", "reviewed_on"]
-REVIEWED_METHODS = ("manual", "llm_accepted", "rejected", "llm_rejected")
+REVIEWED_METHODS = ("manual", "llm_accepted", "rejected", "llm_rejected", "year_rejected")
 
 # Confidence thresholds
 AUTO_ACCEPT  = 0.88   # auto-match, no review needed
@@ -303,13 +303,87 @@ def get_review_candidates(con: duckdb.DuckDBPyConnection) -> list[tuple]:
     """).fetchall()
 
 
-def accept_match(con: duckdb.DuckDBPyConnection, raw_name: str, source: str, gsis_id: str) -> None:
-    """Manually accept a fuzzy_review match, promoting it to 'manual'."""
+# ── Year check ───────────────────────────────────────────────────────────────
+# A name from a ref table and the player it was matched to should line up in
+# time: a combine or draft year is the player's draft/rookie year, no contract
+# is signed before his career, a trade happens during it. Checking past reviews
+# this way caught about 1 in 4 accepted matches as wrong. A conflict is final
+# (ai-review records year_rejected), so a rule only says "conflict" when the
+# years rule the player out; when they can't tell, it says "unknown".
+
+_REF_CONTEXT = {
+    "ref_combine":     ("combine year",
+                        "SELECT min(season), any_value(pos), any_value(school) FROM ref_combine WHERE player_name = ?"),
+    "ref_draft_picks": ("draft year",
+                        "SELECT min(season), any_value(position), any_value(college) FROM ref_draft_picks WHERE player_name = ?"),
+    "ref_contracts":   ("first contract signed",
+                        "SELECT min(nullif(year_signed, 0)), any_value(position), NULL FROM ref_contracts WHERE player_name = ?"),
+    "ref_trades":      ("first trade",
+                        "SELECT min(season), NULL, NULL FROM ref_trades WHERE pfr_name = ?"),
+}
+
+
+def match_context(con: duckdb.DuckDBPyConnection, raw_name: str, source: str, gsis_id: str | None) -> dict:
+    """What the source says about raw_name (year, position, school) and what
+    dim_players says about the suggested player."""
+    ctx = {"source": source, "year_label": None, "ref_year": None, "ref_position": None, "ref_college": None,
+           "player_name": None, "draft_year": None, "rookie_year": None, "position": None, "college": None}
+    if source in _REF_CONTEXT:
+        ctx["year_label"], sql = _REF_CONTEXT[source]
+        row = con.execute(sql, [raw_name]).fetchone()
+        if row:
+            ctx["ref_year"], ctx["ref_position"], ctx["ref_college"] = row
+    if gsis_id:
+        row = con.execute("SELECT display_name, draft_year, rookie_year, position, college FROM dim_players "
+                          "WHERE gsis_id = ?", [gsis_id]).fetchone()
+        if row:
+            ctx["player_name"], ctx["draft_year"], ctx["rookie_year"], ctx["position"], ctx["college"] = row
+    return ctx
+
+
+def year_check(ctx: dict) -> str:
+    """'fit', 'conflict' or 'unknown' (no year on one side)."""
+    ref_year, start = ctx["ref_year"], ctx["draft_year"] or ctx["rookie_year"]
+    if ctx["source"] in ("ref_contracts", "ref_trades"):
+        start = ctx["rookie_year"] or ctx["draft_year"]
+    if ref_year is None or start is None:
+        return "unknown"
+    source = ctx["source"]
+    if source in ("ref_combine", "ref_draft_picks"):
+        ok = abs(ref_year - start) <= 1
+    elif source == "ref_contracts":
+        # The earliest contract on file can be a veteran's later deal, so a late
+        # one proves nothing; only a contract before his career is a conflict.
+        if ref_year > start + 2:
+            return "unknown"
+        ok = ref_year >= start - 2
+    elif source == "ref_trades":
+        if ref_year > start + 15:   # a long career, or someone else: can't tell
+            return "unknown"
+        ok = ref_year >= start - 1
+    else:
+        return "unknown"
+    return "fit" if ok else "conflict"
+
+
+def describe_years(ctx: dict) -> str:
+    """'combine year 2008; Bam Morris: drafted 1994, rookie 1994'."""
+    return (f"{ctx['year_label'] or 'year'} {ctx['ref_year'] or '?'}; {ctx['player_name'] or '?'}: "
+            f"drafted {ctx['draft_year'] or '?'}, rookie {ctx['rookie_year'] or '?'}")
+
+
+def accept_match(con: duckdb.DuckDBPyConnection, raw_name: str, source: str, gsis_id: str,
+                 force: bool = False) -> None:
+    """Manually accept a fuzzy_review match, promoting it to 'manual'. Refused
+    when the years conflict (see year_check) unless force."""
     canonical = con.execute(
         "SELECT display_name FROM dim_players WHERE gsis_id = ?", [gsis_id]
     ).fetchone()
     if not canonical:
         raise ValueError(f"gsis_id {gsis_id!r} not found in dim_players")
+    ctx = match_context(con, raw_name, source, gsis_id)
+    if not force and year_check(ctx) == "conflict":
+        raise ValueError(f"years don't fit ({describe_years(ctx)}); use --force if it really is him")
     con.execute("""
         UPDATE name_resolution
         SET resolved_gsis_id = ?, canonical_name = ?, method = 'manual', confidence = 1.0

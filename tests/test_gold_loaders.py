@@ -273,3 +273,53 @@ def test_saved_reviews_survive_a_rebuild(con, tmp_path, monkeypatch):
                                       ("Gone Player", "ref_combine"), ("S Barkley", "ref_combine")}
     with pytest.raises(ValueError):
         nr.save_reviews([("X", "ref_combine", "fuzzy", "00-1")])
+
+
+def test_ai_review_and_accept_check_years(con, tmp_path, monkeypatch):
+    from pipeline.gold import llm_reviewer, name_resolver as nr
+    c, _ = con
+    monkeypatch.setattr(nr, "REVIEWS_FILE", tmp_path / "reviews.csv")
+    c.execute("UPDATE dim_players SET draft_year = 2020, rookie_year = 2020 WHERE gsis_id = '00-1'")
+    c.execute("INSERT INTO dim_players (gsis_id, display_name, rookie_year) VALUES ('00-3', 'Jo Hurts', NULL)")
+    c.execute("INSERT INTO ref_combine (season, player_name) VALUES "
+              "(2020, 'Jalen Hurts Jr'), (2008, 'James Hurts'), (2020, 'Joseph Hurts'), (2020, 'Jay Hurts')")
+    c.execute("""INSERT INTO name_resolution VALUES
+        ('Jalen Hurts Jr', 'ref_combine', '00-1', 'Jalen Hurts', 0.85, 'fuzzy_review'),
+        ('James Hurts',    'ref_combine', '00-1', 'Jalen Hurts', 0.75, 'fuzzy_review'),
+        ('Joseph Hurts',   'ref_combine', '00-3', 'Jo Hurts',    0.75, 'fuzzy_review'),
+        ('Jay Hurts',      'ref_combine', '00-1', 'Jalen Hurts', 0.75, 'fuzzy_review')""")
+
+    asked = []
+    def fake_model(raw, suggested, source, model=None, context=None):
+        asked.append((raw, context["ref_year"], context["draft_year"]))
+        return ("NO", "different") if raw == "Jay Hurts" else ("YES", "same")
+    monkeypatch.setattr(llm_reviewer, "query_model", fake_model)
+    counts, _ = llm_reviewer.run_llm_review(c)
+
+    assert {a[0] for a in asked} == {"Jalen Hurts Jr", "Joseph Hurts", "Jay Hurts"}  # 2008 vs 2020: not asked
+    assert ("Jalen Hurts Jr", 2020, 2020) in asked
+    assert dict(c.execute("SELECT raw_name, method FROM name_resolution").fetchall()) == {
+        "Jalen Hurts Jr": "llm_accepted",   # yes, years fit
+        "James Hurts": "year_rejected",     # combine 2008, drafted 2020
+        "Joseph Hurts": "fuzzy_review",     # yes, but no year to confirm it
+        "Jay Hurts": "llm_rejected"}
+    assert (counts["accepted"], counts["year_rejected"], counts["rejected"], counts["uncertain"]) == (1, 1, 1, 1)
+    assert {k: r["method"] for k, r in nr.load_reviews().items()} == {
+        ("Jalen Hurts Jr", "ref_combine"): "llm_accepted", ("James Hurts", "ref_combine"): "year_rejected",
+        ("Jay Hurts", "ref_combine"): "llm_rejected"}
+
+    c.execute("UPDATE name_resolution SET method = 'fuzzy_review' WHERE raw_name = 'James Hurts'")
+    with pytest.raises(ValueError, match="years don't fit"):
+        nr.accept_match(c, "James Hurts", "ref_combine", "00-1")
+    nr.accept_match(c, "James Hurts", "ref_combine", "00-1", force=True)
+    assert c.execute("SELECT method FROM name_resolution WHERE raw_name = 'James Hurts'").fetchone()[0] == "manual"
+
+
+def test_year_check_contracts_only_conflict_before_the_career():
+    from pipeline.gold.name_resolver import year_check
+    ctx = lambda year: {"source": "ref_contracts", "ref_year": year, "draft_year": 2018, "rookie_year": 2018}
+    # Chim Okorafor: earliest contract on file 2023, rookie 2018 -> can't tell, stays pending.
+    assert [year_check(ctx(y)) for y in (2014, 2016, 2018, 2020, 2023)] == [
+        "conflict", "fit", "fit", "fit", "unknown"]
+    trade = lambda year: {"source": "ref_trades", "ref_year": year, "draft_year": 2018, "rookie_year": 2018}
+    assert [year_check(trade(y)) for y in (2015, 2017, 2030, 2034)] == ["conflict", "fit", "fit", "unknown"]
