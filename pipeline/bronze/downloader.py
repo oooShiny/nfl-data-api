@@ -68,13 +68,26 @@ def _is_stale(tag_dir: Path, remote_ts: str | None) -> bool:
     return stamp.read_text().strip() != remote_ts.strip()
 
 
-def download_file(url: str, dest: Path, client: httpx.Client) -> None:
+def download_file(url: str, dest: Path, client: httpx.Client, retries: int = 4, backoff: float = 5.0) -> None:
+    """Download url to dest. GitHub's release downloads sometimes return a
+    500 or drop the connection; those are retried with a growing pause
+    (5s, 10s, 20s), while 4xx errors fail at once."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with client.stream("GET", url, follow_redirects=True) as resp:
-        resp.raise_for_status()
-        with dest.open("wb") as f:
-            for chunk in resp.iter_bytes(chunk_size=65536):
-                f.write(chunk)
+    for attempt in range(1, retries + 1):
+        try:
+            with client.stream("GET", url, follow_redirects=True) as resp:
+                resp.raise_for_status()
+                with dest.open("wb") as f:
+                    for chunk in resp.iter_bytes(chunk_size=65536):
+                        f.write(chunk)
+            return
+        except (httpx.HTTPStatusError, httpx.TransportError) as exc:
+            server_side = not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code >= 500
+            if not server_side or attempt == retries:
+                raise
+            wait = backoff * 2 ** (attempt - 1)
+            console.print(f"  [yellow]{dest.name}: {exc.__class__.__name__}, retrying in {wait:.0f}s[/yellow]")
+            time.sleep(wait)
 
 
 def download_release(tag: str, force: bool = False) -> int:
