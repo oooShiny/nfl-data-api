@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-12-02T00:31:01.058856+00:00",
+  "run_at": "2026-12-02T07:34:47.324883+00:00",
   "row_counts": {
     "dim_players": 26512,
     "dim_teams": 39,
@@ -11,11 +11,11 @@
     "fact_rush_plays": 394404,
     "fact_kick_plays": 322168,
     "fact_player_game_stats": 143606,
-    "fact_weekly_rosters": 918037,
-    "fact_rosters": 142736,
+    "fact_weekly_rosters": 920305,
+    "fact_rosters": 142741,
     "fact_snap_counts": 341321,
-    "fact_depth_charts": 785734,
-    "fact_injuries": 94584,
+    "fact_depth_charts": 785728,
+    "fact_injuries": 94607,
     "ref_combine": 8958,
     "ref_contracts": 53937,
     "ref_draft_picks": 12927,
