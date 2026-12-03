@@ -129,7 +129,7 @@ require __DIR__ . '/includes/header.php';
     <div class="page-pinstripe"></div>
     <div class="section-body" style="padding: 16px 20px;">
         <p style="font-family: 'Barlow Semi Condensed', sans-serif; font-size: 15.5px; color: var(--text-muted); line-height: 1.6; margin: 0 0 14px;">
-            nfldata.br0wn.net combines several public NFL data sources &mdash; nflverse, Pro-Football-Reference, FiveThirtyEight, and others &mdash; into one normalized schema. Coverage varies by dataset: games and final scores go back to <?= htmlspecialchars((string) $seasonMin) ?>, while play-by-play, advanced stats, and betting data generally start in 1999 or later. The table below breaks down what's available for each part of the database, with current row counts.
+            nfldata.br0wn.net combines several public NFL data sources &mdash; nflverse, Pro-Football-Reference, FiveThirtyEight, and others &mdash; into one normalized schema. Coverage varies by dataset: games and final scores go back to <?= htmlspecialchars((string) $seasonMin) ?>, play-by-play and betting lines to 1977 (from Pro-Football-Reference before 1999), while advanced stats, charting, and most personnel data start in 1999 or later. The table below breaks down what's available for each part of the database, with current row counts.
         </p>
         <div class="coverage-chips">
             <div class="chip">
@@ -145,8 +145,8 @@ require __DIR__ . '/includes/header.php';
                 <div class="chip-label">Players all-time</div>
             </div>
             <div class="chip">
-                <div class="chip-value"><?= nf($rows['fact_plays'] ?? null) ?></div>
-                <div class="chip-label">Plays (1999&ndash;present)</div>
+                <div class="chip-value"><?= nf(isset($rows['fact_plays']) ? $rows['fact_plays'] + ($rows['fact_historical_plays'] ?? 0) : null) ?></div>
+                <div class="chip-label">Plays (1977&ndash;present)</div>
             </div>
             <div class="chip">
                 <div class="chip-value"><?= count($meta['teams'] ?? []) ?></div>
@@ -294,10 +294,10 @@ require __DIR__ . '/includes/header.php';
                         <td>Final scores and dates for every game back to 1970, each linked to its Pro-Football-Reference box score.</td>
                     </tr>
                     <tr>
-                        <td>Stadium, weather, betting lines, refs, coaches</td>
-                        <td>1999&ndash;<?= htmlspecialchars((string) $seasonMax) ?></td>
+                        <td>Stadium, weather, betting lines, coaches</td>
+                        <td><?= coverage_range($coverage, 'Weather & betting lines') ?></td>
                         <td class="text-right">&mdash;</td>
-                        <td>Roof/surface/temp/wind, spread &amp; total lines, moneylines, rest days, starting QBs, coaches, and officiating crews are only populated for 1999+. Pre-1999 rows leave these fields <code>null</code>.</td>
+                        <td>Spread and over/under lines, roof, surface and weather for every game since 1977: from nflverse for 1999 on, and from Pro-Football-Reference box scores before that (PFR has no over/under before 1979 except the Super Bowl). Stadium, kickoff time and head coaches are filled in for 1977&ndash;1983 and 1988 on (1984&ndash;1987 still being added); attendance from 1992. Moneylines, rest days, starting QBs and officiating crews are 1999+ only.</td>
                     </tr>
                     <tr>
                         <td>Scoring-play summaries</td>
@@ -346,7 +346,7 @@ require __DIR__ . '/includes/header.php';
                         <td>Historical play-by-play</td>
                         <td><?= coverage_range($coverage, 'Historical play-by-play') ?></td>
                         <td class="text-right"><?= nf($rows['fact_historical_plays'] ?? null) ?></td>
-                        <td>Every play of pre-1999 games from box scores: down &amp; distance, field position, running score, description, and expected points. Play type, yards, touchdowns and player names are parsed from the description, and names are matched to player IDs through team rosters. <code>GET /v1/games/historical-plays</code>.</td>
+                        <td>Every play of pre-1999 games from box scores: down &amp; distance, field position, running score, description, and expected points. Play type, yards, touchdowns and player names are parsed from the description, and names are matched to player IDs through team rosters. Win probability (with and without the Vegas line) comes from our own model fit on 1999+ plays. PFR has no play-by-play before 1977. Served by <code>GET /v1/plays</code> in the same shape as 1999+ plays.</td>
                     </tr>
                     <tr>
                         <td>Pass / rush / kick play splits</td>
