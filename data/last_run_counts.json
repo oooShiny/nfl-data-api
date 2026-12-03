@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-12-02T17:32:58.871245+00:00",
+  "run_at": "2026-12-03T20:00:44.505129+00:00",
   "row_counts": {
     "dim_players": 26512,
     "dim_teams": 39,
@@ -11,23 +11,23 @@
     "fact_rush_plays": 394404,
     "fact_kick_plays": 322168,
     "fact_player_game_stats": 143606,
-    "fact_weekly_rosters": 920305,
-    "fact_rosters": 142741,
+    "fact_weekly_rosters": 920318,
+    "fact_rosters": 142744,
     "fact_snap_counts": 341321,
-    "fact_depth_charts": 785728,
-    "fact_injuries": 94607,
+    "fact_depth_charts": 785858,
+    "fact_injuries": 94863,
     "ref_combine": 8958,
-    "ref_contracts": 53937,
+    "ref_contracts": 54082,
     "ref_draft_picks": 12927,
     "ref_trades": 4975,
-    "name_resolution": 21495
+    "name_resolution": 21483
   },
   "resolution_methods": {
-    "fuzzy": 12206,
+    "fuzzy": 12195,
     "fuzzy_review": 163,
     "id_anchor": 8283,
     "llm_accepted": 74,
-    "llm_rejected": 418,
+    "llm_rejected": 417,
     "manual": 21,
     "rejected": 330
   }
