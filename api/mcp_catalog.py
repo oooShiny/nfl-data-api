@@ -45,7 +45,7 @@ TABLES: dict[str, dict[str, str]] = {
     # --- dimensions ---
     "dim_games": {
         "description": "One row per game: date, teams, final score, stadium/weather, betting lines, starting QBs, coaches, referee.",
-        "coverage": "1970-present. QBs, referee, moneylines/odds, rest days and IDs are 1999+ only. Before 1999, spread_line, total_line, roof, surface, temp, wind and humidity come from PFR boxscore pages, for 1977-1998 (PFR has no over/under before 1979 except the Super Bowl, and none for some 1987 strike games); stadium, gametime and coaches for 1977-1983 and 1988-1998 so far (1984-1987 being filled in), attendance only where PFR lists it (1992 on, plus one 1980 game). Future games of the current season are included with NULL scores.",
+        "coverage": "1970-present. QBs, referee, moneylines/odds, rest days and IDs are 1999+ only. Before 1999, spread_line, total_line, roof, surface, temp, wind and humidity come from PFR boxscore pages, for 1977-1998 (PFR has no over/under before 1979 except the Super Bowl, and none for some 1987 strike games); stadium, gametime and coaches for 1977-1998, attendance only where PFR lists it (1992 on, plus one 1980 game). Future games of the current season are included with NULL scores.",
         "notes": (
             "result = home_score - away_score; total = combined points. spread_line is from the home team's perspective (positive = home favored); before 1999 it is PFR's 'Vegas Line' (a pick'em is 0). "
             "humidity (%) and attendance are pre-1999 only. temp and wind are NULL in domes. Pre-1999 gametime is PFR's listed start time, 24-hour. "
