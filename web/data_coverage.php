@@ -297,7 +297,7 @@ require __DIR__ . '/includes/header.php';
                         <td>Stadium, weather, betting lines, coaches</td>
                         <td><?= coverage_range($coverage, 'Weather & betting lines') ?></td>
                         <td class="text-right">&mdash;</td>
-                        <td>Spread and over/under lines, roof, surface and weather for every game since 1977: from nflverse for 1999 on, and from Pro-Football-Reference box scores before that (PFR has no over/under before 1979 except the Super Bowl). Stadium, kickoff time and head coaches are filled in for 1977&ndash;1983 and 1988 on (1984&ndash;1987 still being added); attendance from 1992. Moneylines, rest days, starting QBs and officiating crews are 1999+ only.</td>
+                        <td>Spread and over/under lines, roof, surface and weather for every game since 1977: from nflverse for 1999 on, and from Pro-Football-Reference box scores before that (PFR has no over/under before 1979 except the Super Bowl). Stadium, kickoff time and head coaches for every game since 1977; attendance from 1992. Moneylines, rest days, starting QBs and officiating crews are 1999+ only.</td>
                     </tr>
                     <tr>
                         <td>Scoring-play summaries</td>
