@@ -275,6 +275,23 @@ def test_saved_reviews_survive_a_rebuild(con, tmp_path, monkeypatch):
         nr.save_reviews([("X", "ref_combine", "fuzzy", "00-1")])
 
 
+def test_saved_accept_follows_a_rookie_to_his_real_gsis_id(con, tmp_path, monkeypatch):
+    from pipeline.gold import name_resolver as nr
+    c, _ = con
+    monkeypatch.setattr(nr, "REVIEWS_FILE", tmp_path / "reviews.csv")
+    # Accepted while nflverse listed him under his temporary id; he now has a real one.
+    c.execute("INSERT INTO dim_players (gsis_id, display_name, esb_id) VALUES ('00-0041442', 'Jimmy Rolder', 'ROL284567')")
+    c.execute("INSERT INTO name_resolution VALUES "
+              "('James Rolder', 'ref_combine', '00-0041442', 'Jimmy Rolder', 0.80, 'fuzzy_review')")
+    nr.save_reviews([("James Rolder", "ref_combine", "manual", "ROL284567")])
+
+    nr.apply_saved_reviews(c)
+    assert c.execute("SELECT method, resolved_gsis_id, canonical_name FROM name_resolution "
+                     "WHERE raw_name = 'James Rolder'").fetchone() == ("manual", "00-0041442", "Jimmy Rolder")
+    nr.export_reviews(c)
+    assert nr.load_reviews()[("James Rolder", "ref_combine")]["gsis_id"] == "00-0041442"
+
+
 def test_ai_review_and_accept_check_years(con, tmp_path, monkeypatch):
     from pipeline.gold import llm_reviewer, name_resolver as nr
     c, _ = con

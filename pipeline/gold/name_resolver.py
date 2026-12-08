@@ -262,13 +262,26 @@ def save_reviews(decisions: list[tuple[str, str, str, str | None]], path: Path |
 def apply_saved_reviews(con: duckdb.DuckDBPyConnection, path: Path | None = None) -> None:
     """Overwrite name_resolution rows with the saved review decisions. A decision
     whose name is no longer in the data, or whose accepted gsis_id isn't in
-    dim_players, is skipped."""
+    dim_players, is skipped.
+
+    nflverse lists a rookie under a temporary id (his esb_id, e.g. ROL284567)
+    until he gets a real gsis_id. An accept saved with the temporary id is
+    moved to the real one through dim_players.esb_id; `nfl save-reviews`
+    then writes the new id to the file."""
     reviews = load_reviews(path)
     if not reviews:
         return
     con.execute("CREATE OR REPLACE TEMP TABLE _saved_reviews (raw_name VARCHAR, source VARCHAR, method VARCHAR, gsis_id VARCHAR)")
     con.executemany("INSERT INTO _saved_reviews VALUES (?, ?, ?, ?)",
                     [(r["raw_name"], r["source"], r["method"], r["gsis_id"] or None) for r in reviews.values()])
+    moved = con.execute("""
+        UPDATE _saved_reviews s SET gsis_id = p.gsis_id
+        FROM dim_players p
+        WHERE p.esb_id = s.gsis_id AND p.gsis_id <> s.gsis_id
+          AND NOT EXISTS (SELECT 1 FROM dim_players q WHERE q.gsis_id = s.gsis_id)
+    """).fetchone()[0]
+    if moved:
+        console.print(f"  [green]✓[/green] Saved reviews: {moved:,} moved from a temporary rookie id to the real gsis_id")
     applied = con.execute("""
         UPDATE name_resolution nr
         SET method = s.method,
