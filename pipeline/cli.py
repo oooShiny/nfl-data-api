@@ -390,6 +390,33 @@ def enrich():
     con.close()
 
 
+@app.command(name="review-ui")
+def review_ui(
+    port: Annotated[int, typer.Option("--port", "-p")] = 8765,
+    no_browser: Annotated[bool, typer.Option("--no-browser", help="Don't open a browser tab")] = False,
+):
+    """Review pending name matches in a local web page (accept / reject / pick
+    another player). Decisions are saved like nfl accept / reject."""
+    import webbrowser
+    from pipeline.config import GOLD_DB
+    from pipeline.review_ui import serve
+
+    if not GOLD_DB.exists():
+        console.print("[red]Database not found.[/red]")
+        raise typer.Exit(1)
+    server = serve(str(GOLD_DB), port)
+    url = f"http://localhost:{port}/"
+    console.print(f"Review page: [bold]{url}[/bold]  (Ctrl-C to stop)")
+    if not no_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        console.print("\nStopped. Each decision was already saved to the database and data/name_resolution_reviews.csv.")
+    finally:
+        server.server_close()
+
+
 @app.command()
 def review(
     source: Annotated[str | None, typer.Option("--source", "-s", help="Filter by source table")] = None,
