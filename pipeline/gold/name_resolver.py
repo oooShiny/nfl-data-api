@@ -267,7 +267,13 @@ def apply_saved_reviews(con: duckdb.DuckDBPyConnection, path: Path | None = None
     nflverse lists a rookie under a temporary id (his esb_id, e.g. ROL284567)
     until he gets a real gsis_id. An accept saved with the temporary id is
     moved to the real one through dim_players.esb_id; `nfl save-reviews`
-    then writes the new id to the file."""
+    then writes the new id to the file.
+
+    A rejection says the suggested player wasn't him, not that nobody is: it
+    is applied only while the build still has no confident match for the
+    name. When nflverse later adds the right player and the build matches him
+    confidently (id_anchor, or fuzzy above the review band) with years that
+    fit (year_check), that match is kept."""
     reviews = load_reviews(path)
     if not reviews:
         return
@@ -282,6 +288,17 @@ def apply_saved_reviews(con: duckdb.DuckDBPyConnection, path: Path | None = None
     """).fetchone()[0]
     if moved:
         console.print(f"  [green]✓[/green] Saved reviews: {moved:,} moved from a temporary rookie id to the real gsis_id")
+    # Rejected names the build now matches confidently; the match wins only
+    # if the years fit (common names often match a different, same-named man).
+    confident = con.execute("""
+        SELECT s.raw_name, s.source, nr.resolved_gsis_id
+        FROM _saved_reviews s JOIN name_resolution nr USING (raw_name, source)
+        WHERE s.gsis_id IS NULL AND nr.method IN ('id_anchor', 'fuzzy')
+    """).fetchall()
+    superseded = [(raw, src) for raw, src, gsis_id in confident
+                  if year_check(match_context(con, raw, src, gsis_id)) == "fit"]
+    if superseded:
+        con.executemany("DELETE FROM _saved_reviews WHERE raw_name = ? AND source = ?", superseded)
     applied = con.execute("""
         UPDATE name_resolution nr
         SET method = s.method,
@@ -294,6 +311,9 @@ def apply_saved_reviews(con: duckdb.DuckDBPyConnection, path: Path | None = None
     """).fetchone()[0]
     con.execute("DROP TABLE _saved_reviews")
     console.print(f"  [green]✓[/green] Saved reviews: {applied:,} of {len(reviews):,} applied")
+    if superseded:
+        console.print(f"  [green]✓[/green] Saved reviews: {len(superseded):,} rejections set aside, "
+                      "the build now matches those names confidently and the years fit")
 
 
 def export_reviews(con: duckdb.DuckDBPyConnection, path: Path | None = None) -> int:

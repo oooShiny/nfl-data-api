@@ -275,6 +275,33 @@ def test_saved_reviews_survive_a_rebuild(con, tmp_path, monkeypatch):
         nr.save_reviews([("X", "ref_combine", "fuzzy", "00-1")])
 
 
+def test_saved_rejection_yields_to_a_confident_new_match(con, tmp_path, monkeypatch):
+    from pipeline.gold import name_resolver as nr
+    c, _ = con
+    monkeypatch.setattr(nr, "REVIEWS_FILE", tmp_path / "reviews.csv")
+    # All three were rejected against a wrong suggestion. Since then nflverse
+    # added a Jeff Thomas (2020) and a Kevin McGill (2020), so the rebuild
+    # matches both names confidently; Darius Hurts still has only an
+    # uncertain suggestion.
+    c.execute("INSERT INTO dim_players (gsis_id, display_name, rookie_year) VALUES "
+              "('00-7', 'Jeff Thomas', 2020), ('00-8', 'Kevin McGill', 2020)")
+    c.execute("INSERT INTO ref_combine (season, player_name) VALUES (2020, 'Jeff Thomas')")
+    c.execute("INSERT INTO ref_draft_picks (season, round, pick, player_name) VALUES (1981, 5, 120, 'Kevin McGill')")
+    c.execute("""INSERT INTO name_resolution VALUES
+        ('Jeff Thomas',  'ref_combine',     '00-7', 'Jeff Thomas',  1.00, 'fuzzy'),
+        ('Kevin McGill', 'ref_draft_picks', '00-8', 'Kevin McGill', 1.00, 'fuzzy'),
+        ('Darius Hurts', 'ref_combine',     '00-1', 'Jalen Hurts',  0.75, 'fuzzy_review')""")
+    nr.save_reviews([("Jeff Thomas", "ref_combine", "rejected", None),
+                     ("Kevin McGill", "ref_draft_picks", "rejected", None),
+                     ("Darius Hurts", "ref_combine", "llm_rejected", None)])
+
+    nr.apply_saved_reviews(c)
+    # Jeff Thomas: the new match's years fit, so it wins. Kevin McGill: a 1981
+    # draft pick isn't the 2020 player of the same name, so the rejection stands.
+    assert c.execute("SELECT raw_name, method, resolved_gsis_id FROM name_resolution ORDER BY 1").fetchall() == [
+        ("Darius Hurts", "llm_rejected", None), ("Jeff Thomas", "fuzzy", "00-7"), ("Kevin McGill", "rejected", None)]
+
+
 def test_saved_accept_follows_a_rookie_to_his_real_gsis_id(con, tmp_path, monkeypatch):
     from pipeline.gold import name_resolver as nr
     c, _ = con
