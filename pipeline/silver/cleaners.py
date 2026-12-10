@@ -6,6 +6,7 @@ from pathlib import Path
 import polars as pl
 
 from pipeline.config import BRONZE_DIR, SILVER_DIR
+from pipeline.silver.hof import clean_hof_enshrinees, clean_hof_finalists
 
 _TEAM_MAP: dict[str, str] | None = None
 _MAPPINGS_DIR = Path(__file__).parent.parent / "mappings"
@@ -521,6 +522,8 @@ _SPECIFIC_CLEANERS = {
     "historical_pbp": _clean_historical_pbp,
     "historical_game_info": _clean_historical_game_info,
     "nfl_elo": _clean_elo,
+    "hof_enshrinees": clean_hof_enshrinees,
+    "hof_finalists": clean_hof_finalists,
 }
 
 

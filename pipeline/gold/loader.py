@@ -9,6 +9,7 @@ import polars as pl
 from rich.console import Console
 
 from pipeline.config import SILVER_DIR, GOLD_DB
+from pipeline.gold.hof import PLAYER_FINALIST_CATEGORIES, load_ref_hof
 from pipeline.gold.schema import SCHEMA_SQL
 from pipeline.historical_players import NAME_COLUMNS as HISTORICAL_NAME_COLUMNS
 from pipeline.historical_players import match_player_ids
@@ -2062,6 +2063,35 @@ def apply_name_resolution(con: duckdb.DuckDBPyConnection) -> None:
         n = con.execute(f"SELECT COUNT(*) FROM {table} WHERE {id_col} IS NOT NULL").fetchone()[0]
         total = con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         console.print(f"  [green]✓[/green] {table}.{id_col}: {n:,} / {total:,} resolved")
+    _apply_hof_resolution(con, trusted)
+
+
+def _apply_hof_resolution(con: duckdb.DuckDBPyConnection, trusted: str) -> None:
+    """Hall of Fame gsis_ids: enshrinees (players only, so Jimmy Johnson the
+    coach doesn't take Jimmy Johnson the corner's id) by name, then finalists
+    from the enshrinee they became, else by their own name."""
+    con.execute(f"""
+        UPDATE ref_hof_enshrinees t SET gsis_id = nr.resolved_gsis_id
+        FROM name_resolution nr
+        WHERE nr.raw_name = t.full_name AND nr.source = 'ref_hof_enshrinees'
+          AND nr.resolved_gsis_id IS NOT NULL AND nr.method IN ({trusted})
+          AND t.category = 'player' AND t.gsis_id IS NULL
+    """)
+    con.execute("""
+        UPDATE ref_hof_finalists f SET gsis_id = e.gsis_id
+        FROM ref_hof_enshrinees e
+        WHERE f.hof_slug = e.hof_slug AND e.gsis_id IS NOT NULL AND f.gsis_id IS NULL
+    """)
+    con.execute(f"""
+        UPDATE ref_hof_finalists t SET gsis_id = nr.resolved_gsis_id
+        FROM name_resolution nr
+        WHERE nr.raw_name = t.name AND nr.source = 'ref_hof_finalists'
+          AND nr.resolved_gsis_id IS NOT NULL AND nr.method IN ({trusted})
+          AND t.hof_slug IS NULL AND t.category IN {PLAYER_FINALIST_CATEGORIES} AND t.gsis_id IS NULL
+    """)
+    for table in ("ref_hof_enshrinees", "ref_hof_finalists"):
+        n, total = con.execute(f"SELECT count(gsis_id), count(*) FROM {table}").fetchone()
+        console.print(f"  [green]✓[/green] {table}.gsis_id: {n:,} / {total:,} resolved")
 
 
 # ── Main orchestrator ────────────────────────────────────────────────────────
@@ -2102,6 +2132,7 @@ LOADERS = [
     ("ref_qbr_season", load_ref_qbr_season),
     ("ref_qbr_week", load_ref_qbr_week),
     ("ref_team_elo", load_ref_team_elo),
+    ("ref_hof", load_ref_hof),
     ("historical win probability", load_historical_win_probability),
     # PBP last — largest tables
     ("fact_plays", load_fact_plays),

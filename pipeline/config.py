@@ -59,9 +59,19 @@ SCORING_MAX_SEASON = 2007
 # complete seasons are imported into committed bronze parquet.
 SCRAPED_PBP_DIR = DATA_DIR / "scraped" / "pfr_pbp"
 SCRAPED_BOXSCORE_DIR = DATA_DIR / "scraped" / "pfr_boxscore"
-LOCAL_TAGS = ["historical_gamelogs", "historical_scoring", "historical_pbp", "historical_game_info", "nfl_elo"]
+LOCAL_TAGS = [
+    "historical_gamelogs", "historical_scoring", "historical_pbp", "historical_game_info", "nfl_elo",
+    "hof_enshrinees", "hof_finalists",
+]
 
 # FiveThirtyEight game-by-game Elo/QB-Elo ratings, 1920-2022. The original
 # projects.fivethirtyeight.com host was decommissioned (ABC News/Disney shut
 # down 538's data projects in 2023); fetched from a Wayback Machine snapshot.
 NFL_ELO_URL = "http://web.archive.org/web/20230427025725/https://projects.fivethirtyeight.com/nfl-api/nfl_elo.csv"
+
+# Pro Football Hall of Fame: every enshrinee, and every year's finalists since
+# 1971 (pipeline/bronze/hof.py). The pages change once a year, after each class
+# is announced, so they are re-fetched at most this often.
+HOF_ENSHRINEES_URL = "https://www.profootballhof.com/hall-of-famers/"
+HOF_FINALISTS_URL = "https://www.profootballhof.com/hall-of-famers/hall-of-famers-yearly-finalists"
+HOF_REFRESH_DAYS = 7

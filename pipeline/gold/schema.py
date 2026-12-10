@@ -849,6 +849,50 @@ CREATE TABLE IF NOT EXISTS ref_officials (
     PRIMARY KEY (game_id, official_id)
 );
 
+-- ─────────────────────────────────────────────
+-- Pro Football Hall of Fame (profootballhof.com)
+-- ─────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS ref_hof_enshrinees (
+    hof_slug        VARCHAR PRIMARY KEY,    -- profootballhof.com/players/<hof_slug>
+    hof_id          INTEGER,
+    full_name       VARCHAR,
+    first_name      VARCHAR,
+    last_name       VARCHAR,
+    class_year      SMALLINT,               -- year enshrined
+    category        VARCHAR,                -- player / coach / contributor
+    position        VARCHAR,                -- primary position as the Hall abbreviates it (QB, T, DE, HC, ...)
+    position_name   VARCHAR,
+    teams           VARCHAR[],              -- full team names as the Hall lists them
+    primary_team    VARCHAR,
+    jersey_numbers  VARCHAR[],
+    colleges        VARCHAR[],
+    height          SMALLINT,               -- inches
+    weight          SMALLINT,               -- pounds
+    birth_city      VARCHAR,
+    birth_state     VARCHAR,
+    deceased        BOOLEAN,
+    draft_year      SMALLINT,
+    draft_round     SMALLINT,
+    draft_pick      SMALLINT,
+    draft_team      VARCHAR,
+    times_finalist  SMALLINT,               -- years as a finalist (finalists are listed from 1971)
+    first_finalist_year SMALLINT,
+    url             VARCHAR,
+    gsis_id         VARCHAR                 -- players whose careers reach dim_players (1974+)
+);
+
+CREATE TABLE IF NOT EXISTS ref_hof_finalists (
+    class_year      SMALLINT,               -- the class voted on
+    name            VARCHAR,
+    category        VARCHAR,                -- modern / senior / contributor / coach / coach_contributor
+    finalist_number SMALLINT,               -- 1 = first time as a finalist
+    elected         BOOLEAN,
+    hof_slug        VARCHAR,                -- the enshrinee he became, elected that year or later
+    gsis_id         VARCHAR,
+    PRIMARY KEY (class_year, name, category)
+);
+
 CREATE TABLE IF NOT EXISTS ref_trades (
     trade_id        INTEGER,
     season          SMALLINT,

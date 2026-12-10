@@ -164,6 +164,7 @@ def check():
         "fact_player_game_stats", "fact_weekly_rosters", "fact_rosters",
         "fact_snap_counts", "fact_depth_charts", "fact_injuries",
         "ref_combine", "ref_contracts", "ref_draft_picks", "ref_trades",
+        "ref_hof_enshrinees", "ref_hof_finalists",
         "name_resolution",
     ]
     for t in gold_tables:
@@ -186,6 +187,8 @@ def check():
         ("ref_contracts",   "player_id"),
         ("ref_draft_picks", "gsis_id"),
         ("ref_trades",      "gsis_id"),
+        ("ref_hof_enshrinees", "gsis_id"),
+        ("ref_hof_finalists",  "gsis_id"),
     ]
     for table, col in id_cols:
         try:
@@ -629,6 +632,7 @@ def report(
         "fact_player_game_stats", "fact_weekly_rosters", "fact_rosters",
         "fact_snap_counts", "fact_depth_charts", "fact_injuries",
         "ref_combine", "ref_contracts", "ref_draft_picks", "ref_trades",
+        "ref_hof_enshrinees", "ref_hof_finalists",
         "name_resolution",
     ]
 

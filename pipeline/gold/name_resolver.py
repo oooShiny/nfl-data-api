@@ -61,6 +61,27 @@ def _build_player_index(con: duckdb.DuckDBPyConnection) -> dict:
     return index
 
 
+def _fuzzy_candidates(raw_name: str, player_index: dict) -> list[tuple[str, str, float]]:
+    """Every (gsis_id, display_name, score) at or above REVIEW_FLOOR, best first.
+
+    Candidates share raw_name's last-name key and, when it has one, its first
+    initial; scored with token_sort_ratio (handles word-order differences).
+    """
+    lk = last_name_key(raw_name)
+    fi = first_initial(raw_name)
+    comp_key = normalize_for_comparison(raw_name)
+    if not lk or not comp_key:
+        return []
+    scored = []
+    for gsis_id, display_name, ckey in player_index.get(lk, []):
+        if fi and ckey and ckey[0] != fi:
+            continue
+        score = fuzz.token_sort_ratio(comp_key, ckey) / 100.0
+        if score >= REVIEW_FLOOR:
+            scored.append((gsis_id, display_name, score))
+    return sorted(scored, key=lambda c: -c[2])
+
+
 def _fuzzy_match(
     raw_name: str,
     player_index: dict,
@@ -69,35 +90,8 @@ def _fuzzy_match(
 
     Returns (gsis_id, canonical_name, confidence) or (None, None, 0.0).
     """
-    lk = last_name_key(raw_name)
-    fi = first_initial(raw_name)
-    comp_key = normalize_for_comparison(raw_name)
-
-    if not lk or not comp_key:
-        return None, None, 0.0
-
-    # Candidate pool: same last-name bucket, optionally same first initial
-    candidates = player_index.get(lk, [])
-    if not candidates:
-        # Fallback: try without first-initial constraint
-        return None, None, 0.0
-
-    # Score each candidate using token_sort_ratio (handles word-order differences)
-    best_score = 0.0
-    best_entry = None
-    for gsis_id, display_name, ckey in candidates:
-        # Require matching first initial when we have one
-        if fi and ckey and ckey[0] != fi:
-            continue
-        score = fuzz.token_sort_ratio(comp_key, ckey) / 100.0
-        if score > best_score:
-            best_score = score
-            best_entry = (gsis_id, display_name)
-
-    if best_entry and best_score >= REVIEW_FLOOR:
-        return best_entry[0], best_entry[1], best_score
-
-    return None, None, 0.0
+    candidates = _fuzzy_candidates(raw_name, player_index)
+    return candidates[0] if candidates else (None, None, 0.0)
 
 
 def _collect_id_anchored(con: duckdb.DuckDBPyConnection) -> list[tuple]:
@@ -147,6 +141,7 @@ def build_name_resolution(con: duckdb.DuckDBPyConnection, rebuild: bool = False)
     existing = con.execute("SELECT COUNT(*) FROM name_resolution").fetchone()[0]
     if existing > 0 and not rebuild:
         console.print(f"  [dim]name_resolution: {existing:,} rows already present, skipping (use --rebuild to force)[/dim]")
+        resolve_hof_names(con)
         apply_saved_reviews(con)
         return
 
@@ -225,9 +220,116 @@ def build_name_resolution(con: duckdb.DuckDBPyConnection, rebuild: bool = False)
 
     console.print(f"  [green]✓[/green] Fuzzy: {auto_n:,} auto-matched  |  {review_n:,} need review  |  {miss_n:,} no match")
 
+    console.print("  Pass 3: Hall of Fame names...")
+    resolve_hof_names(con, player_index)
+
     apply_saved_reviews(con)
     total = con.execute("SELECT COUNT(*) FROM name_resolution").fetchone()[0]
     console.print(f"  [bold green]✓[/bold green] name_resolution: {total:,} total rows")
+
+
+# ── Hall of Fame names ───────────────────────────────────────────────────────
+# Hall of Famers and finalists are matched with what the Hall says about them,
+# because famous names are shared (two Ken Andersons, a QB and a DT, are in
+# dim_players). A candidate is ruled out when his career starts less than five
+# years before the class (the Hall's retirement wait); a draft year that
+# disagrees with the enshrinee record sends the match to review. A name with
+# more than one good candidate left goes to review unless only one of them is
+# backed by a matching draft year or college. dim_players starts in 1974, so
+# only classes from 1979 on are tried; coaches and contributors aren't.
+
+HOF_SOURCES = ("ref_hof_enshrinees", "ref_hof_finalists")
+HOF_WAIT_YEARS = 5
+
+
+def _collect_hof(con: duckdb.DuckDBPyConnection) -> list[dict]:
+    from pipeline.gold.hof import PLAYER_FINALIST_CATEGORIES
+    rows = con.execute("""
+        SELECT full_name, 'ref_hof_enshrinees', class_year, draft_year, colleges, first_name, last_name
+        FROM ref_hof_enshrinees
+        WHERE category = 'player' AND class_year >= 1974 + ? AND full_name IS NOT NULL
+    """, [HOF_WAIT_YEARS]).fetchall()
+    rows += con.execute(f"""
+        SELECT name, 'ref_hof_finalists', min(class_year), NULL, NULL, NULL, NULL
+        FROM ref_hof_finalists
+        WHERE hof_slug IS NULL AND category IN {PLAYER_FINALIST_CATEGORIES}
+        GROUP BY name HAVING max(class_year) >= 1974 + ?
+    """, [HOF_WAIT_YEARS]).fetchall()
+    keys = ("raw_name", "source", "class_year", "draft_year", "colleges", "first_name", "last_name")
+    return [dict(zip(keys, r)) for r in rows]
+
+
+def _college_match(hof_colleges: list[str] | None, college: str | None) -> bool:
+    if not hof_colleges or not college:
+        return False
+    c = normalize_for_comparison(college)
+    return any((h := normalize_for_comparison(x)) and (h in c or c in h) for x in hof_colleges)
+
+
+def _hof_match(con: duckdb.DuckDBPyConnection, row: dict, player_index: dict) -> tuple | None:
+    """(gsis_id, display_name, confidence, method) for a Hall of Fame name, or None."""
+    from pipeline.gold.hof import name_keys
+    best: dict[str, tuple[str, float]] = {}
+    variants = {row["raw_name"], *name_keys(row["raw_name"], row["first_name"], row["last_name"])}
+    for variant in variants:
+        for gsis_id, display_name, score in _fuzzy_candidates(variant, player_index):
+            if score > best.get(gsis_id, ("", 0.0))[1]:
+                best[gsis_id] = (display_name, score)
+    if not best:
+        return None
+    ids = list(best)
+    facts = {r[0]: r[1:] for r in con.execute(
+        f"SELECT gsis_id, draft_year, rookie_year, college FROM dim_players "
+        f"WHERE gsis_id IN ({', '.join('?' * len(ids))})", ids).fetchall()}
+
+    viable = []
+    for gsis_id, (display_name, score) in best.items():
+        draft_year, rookie_year, college = facts.get(gsis_id, (None,) * 3)
+        start = draft_year or rookie_year
+        if start and start > row["class_year"] - HOF_WAIT_YEARS:
+            continue
+        # A draft year that disagrees is usually a different man, but the Hall
+        # has typos (Willie Roaf "1973"), so it sends the match to review.
+        disagrees = bool(row["draft_year"] and draft_year and abs(row["draft_year"] - draft_year) > 1)
+        backed = bool(
+            (row["draft_year"] and draft_year and not disagrees)
+            or _college_match(row["colleges"], college))
+        viable.append((gsis_id, display_name, score, backed, disagrees))
+    if not viable:
+        return None
+    viable.sort(key=lambda c: (c[4], -c[2], not c[3]))
+    strong = [c for c in viable if c[2] >= AUTO_ACCEPT and not c[4]]
+    if len(strong) == 1:
+        return (*strong[0][:3], "fuzzy")
+    if len(strong) > 1:
+        backed = [c for c in strong if c[3]]
+        if len(backed) == 1:
+            return (*backed[0][:3], "fuzzy")
+    return (*viable[0][:3], "fuzzy_review")
+
+
+def resolve_hof_names(con: duckdb.DuckDBPyConnection, player_index: dict | None = None) -> None:
+    """Match Hall of Fame names not yet in name_resolution. Runs on every build
+    (not only --rebuild), so each new class is matched the year it is announced."""
+    pending = [r for r in _collect_hof(con) if not con.execute(
+        "SELECT 1 FROM name_resolution WHERE raw_name = ? AND source = ?",
+        [r["raw_name"], r["source"]]).fetchone()]
+    if not pending:
+        return
+    player_index = player_index or _build_player_index(con)
+    records, misses = [], 0
+    for row in pending:
+        match = _hof_match(con, row, player_index)
+        if match:
+            gsis_id, display_name, score, method = match
+            records.append((row["raw_name"], row["source"], gsis_id, display_name, score, method))
+        else:
+            misses += 1
+    if records:
+        con.executemany("INSERT OR REPLACE INTO name_resolution VALUES (?, ?, ?, ?, ?, ?)", records)
+    auto = sum(r[5] == "fuzzy" for r in records)
+    console.print(f"  [green]✓[/green] Hall of Fame: {auto:,} matched  |  "
+                  f"{len(records) - auto:,} need review  |  {misses:,} no match")
 
 
 # ── Saved review decisions ───────────────────────────────────────────────────
@@ -353,6 +455,12 @@ _REF_CONTEXT = {
                         "SELECT min(nullif(year_signed, 0)), any_value(position), NULL FROM ref_contracts WHERE player_name = ?"),
     "ref_trades":      ("first trade",
                         "SELECT min(season), NULL, NULL FROM ref_trades WHERE pfr_name = ?"),
+    "ref_hof_enshrinees": ("Hall of Fame class",
+                        "SELECT min(class_year), any_value(position), any_value(colleges[1]) FROM ref_hof_enshrinees "
+                        "WHERE full_name = ? AND category = 'player'"),
+    "ref_hof_finalists": ("first year a Hall of Fame finalist",
+                        "SELECT min(class_year), NULL, NULL FROM ref_hof_finalists WHERE name = ? "
+                        "AND category IN ('modern', 'senior')"),
 }
 
 
@@ -390,6 +498,10 @@ def year_check(ctx: dict) -> str:
         if ref_year > start + 2:
             return "unknown"
         ok = ref_year >= start - 2
+    elif source in HOF_SOURCES:
+        # A Hall of Famer retired at least five years before his class, so his
+        # career started well before it; an earlier start proves nothing.
+        ok = start <= ref_year - HOF_WAIT_YEARS
     elif source == "ref_trades":
         if ref_year > start + 15:   # a long career, or someone else: can't tell
             return "unknown"
