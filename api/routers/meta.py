@@ -21,7 +21,7 @@ GOLD_TABLES = [
     "ref_combine", "ref_contracts", "ref_draft_picks", "ref_trades", "ref_pfr_rosters",
     "ref_team_stats", "ref_qbr_season", "ref_qbr_week",
     "ref_pfr_adv_pass", "ref_pfr_adv_rush", "ref_pfr_adv_rec", "ref_pfr_adv_def",
-    "ref_team_elo", "ref_officials",
+    "ref_team_elo", "ref_officials", "ref_hof_enshrinees", "ref_hof_finalists",
     "name_resolution",
 ]
 
@@ -119,6 +119,8 @@ COVERAGE_ROWS: list[tuple[str, str, str]] = [
      "SELECT season, count(*) FROM ref_trades GROUP BY 1"),
     ("Teams & Ratings", "Elo ratings (538)",
      "SELECT season, count(*) FROM ref_team_elo GROUP BY 1"),
+    ("Hall of Fame", "Hall of Fame finalists (by class)",
+     "SELECT class_year, count(*) FROM ref_hof_finalists GROUP BY 1"),
 ]
 
 # Computed once per database connection; /v1/admin/refresh swaps the connection.

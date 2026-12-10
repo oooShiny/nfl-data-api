@@ -13,6 +13,8 @@ import httpx
 import polars as pl
 from rich.console import Console
 
+from pipeline.bronze.hof import import_hof
+
 from pipeline.config import (
     BRONZE_DIR,
     EXTERNAL_GAMELOGS_DIR,
@@ -223,6 +225,7 @@ def import_local_sources(force: bool = False) -> dict[str, int]:
         "historical_pbp": import_historical_pbp(force=force),
         "historical_game_info": import_historical_game_info(force=force),
         "nfl_elo": import_elo(force=force),
+        **import_hof(force=force),
     }
     total = sum(results.values())
     if total:

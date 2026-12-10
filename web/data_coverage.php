@@ -543,6 +543,43 @@ require __DIR__ . '/includes/header.php';
     </div>
 </section>
 
+<!-- ===== HALL OF FAME ===== -->
+<section style="margin-top: 38px;">
+    <div class="section-header blue">
+        <h2>Hall of Fame</h2>
+        <span class="endpoint-label">GET /v1/hof/enshrinees &middot; GET /v1/hof/finalists</span>
+    </div>
+    <div class="page-pinstripe"></div>
+    <div class="section-body">
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Dataset</th>
+                        <th>Coverage</th>
+                        <th class="text-right">Rows</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Hall of Famers</td>
+                        <td>Classes 1963&ndash;present</td>
+                        <td class="text-right"><?= nf($rows['ref_hof_enshrinees'] ?? null) ?></td>
+                        <td>Class, category, position, teams, colleges and draft. Linked to the player's modern ID for careers reaching 1974 or later; older players, coaches and contributors have none.</td>
+                    </tr>
+                    <tr>
+                        <td>Hall of Fame finalists</td>
+                        <td>Classes 1971&ndash;present</td>
+                        <td class="text-right"><?= nf($rows['ref_hof_finalists'] ?? null) ?></td>
+                        <td>Every year's finalists with category, times a finalist, and whether elected.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
 <!-- ===== TEAMS & RATINGS ===== -->
 <section style="margin-top: 38px; margin-bottom: 38px;">
     <div class="section-header blue">

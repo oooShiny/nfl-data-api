@@ -71,6 +71,14 @@ GET /v1/contracts?team=&position=&year_signed=
 GET /v1/rosters/pfr?season=&team=&position=
 ```
 
+### Hall of Fame
+From [profootballhof.com](https://www.profootballhof.com/hall-of-famers/), refreshed weekly. `player_id` (gsis_id) is set only for players whose careers reach 1974 or later, the range of `dim_players`: older players, coaches and contributors have none.
+```
+GET /v1/hof/enshrinees?class_year=&category=&position=&team=&name=&player_id=   # every Hall of Famer, 1963-present
+GET /v1/hof/enshrinees/{hof_slug}                                               # one Hall of Famer, with each year he was a finalist
+GET /v1/hof/finalists?class_year=&category=&elected=&name=&player_id=&hof_slug=   # every year's finalists, 1971-present
+```
+
 ### Meta
 ```
 GET /v1/meta      # available seasons and teams
@@ -186,6 +194,17 @@ Sourced from [nflverse-data](https://github.com/nflverse/nflverse-data) public r
 | `ref_trades` | 5K | Player and draft-pick trade history |
 | `ref_officials` | 22K | Game officiating crews by role |
 | `ref_pfr_rosters` | 42K | Pro-Football-Reference season rosters — age, experience, approximate value, salary |
+
+### Hall of Fame
+
+From the Pro Football Hall of Fame's site (`pipeline/bronze/hof.py`), re-fetched at most weekly; the parsed pages are committed in bronze, so a failed fetch keeps the last copy.
+
+| Table | Rows | Contents |
+|---|---|---|
+| `ref_hof_enshrinees` | 387 | Every Hall of Famer (classes 1963–present): category (player/coach/contributor), position, teams, colleges, draft, height/weight, years as a finalist. Keyed by the Hall's `hof_slug` |
+| `ref_hof_finalists` | 938 | Every year's finalists (classes 1971–present): category (modern/senior/contributor/coach), times a finalist, elected. `hof_slug` links anyone later elected, including his earlier unelected years |
+
+`gsis_id` comes from name resolution (source `ref_hof_enshrinees` / `ref_hof_finalists`, reviewed with `nfl review` like the other ref tables). It is only possible for players whose careers reach 1974, where `dim_players` starts, so about half of Hall of Famers have none: pre-1974 players, coaches and contributors. That is expected, not a failed match. The Hall's birth dates are left out (about half are a day off).
 
 ### Name resolution
 

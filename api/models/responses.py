@@ -137,3 +137,48 @@ class Contract(BaseModel):
     apy: int | None = None
     guaranteed: int | None = None
     apy_cap_pct: float | None = None
+
+
+class HofFinalist(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    class_year: int
+    name: str
+    category: str | None = None
+    finalist_number: int | None = None
+    elected: bool | None = None
+    hof_slug: str | None = None
+    gsis_id: str | None = None
+
+
+class HofEnshrinee(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    hof_slug: str
+    hof_id: int | None = None
+    full_name: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
+    class_year: int | None = None
+    category: str | None = None
+    position: str | None = None
+    position_name: str | None = None
+    teams: list[str] = []
+    primary_team: str | None = None
+    jersey_numbers: list[str] | None = None
+    colleges: list[str] = []
+    height: int | None = None
+    weight: int | None = None
+    birth_city: str | None = None
+    birth_state: str | None = None
+    deceased: bool | None = None
+    draft_year: int | None = None
+    draft_round: int | None = None
+    draft_pick: int | None = None
+    draft_team: str | None = None
+    times_finalist: int | None = None
+    first_finalist_year: int | None = None
+    url: str | None = None
+    gsis_id: str | None = None
+
+
+class HofEnshrineeDetail(HofEnshrinee):
+    finalist_history: list[HofFinalist] = []

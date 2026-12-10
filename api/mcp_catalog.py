@@ -7,7 +7,7 @@ Keep it in sync with web/data_coverage.php when tables or coverage change.
 
 SCHEMA_GUIDE = """\
 NFL data warehouse (DuckDB, read-only). Sources: nflverse, Pro-Football-Reference (PFR),
-FiveThirtyEight, ESPN, FTN. Table prefixes: dim_ = entities, fact_ = events/stat lines,
+FiveThirtyEight, ESPN, FTN, Pro Football Hall of Fame. Table prefixes: dim_ = entities, fact_ = events/stat lines,
 ref_ = reference datasets from other sources.
 
 Identifiers
@@ -251,6 +251,27 @@ TABLES: dict[str, dict[str, str]] = {
         "description": "Officiating crew assignments per game by position.",
         "coverage": "2015-present.",
         "notes": "game_id is the NFL's 10-digit game key (e.g. '2015091000'): join with dim_games.old_game_id, not dim_games.game_id.",
+    },
+    "ref_hof_enshrinees": {
+        "description": "Every Pro Football Hall of Famer: class year, category (player/coach/contributor), position, teams, colleges, draft, height/weight, years as a finalist.",
+        "coverage": "Classes 1963-present (profootballhof.com, refreshed weekly).",
+        "notes": (
+            "Keyed by hof_slug (profootballhof.com/players/<hof_slug>). gsis_id is set only for players whose careers reach 1974 "
+            "or later (dim_players' range): older players, coaches and contributors have none, which is expected, not a failed match. "
+            "teams, colleges and jersey_numbers are lists; teams hold full names as the Hall lists them ('Green Bay Packers'), "
+            "not abbreviations. position is the Hall's own abbreviation (QB, T, DE, HC, Contributor, ...). "
+            "times_finalist/first_finalist_year count only years from 1971 (ref_hof_finalists' range)."
+        ),
+    },
+    "ref_hof_finalists": {
+        "description": "Every year's Hall of Fame finalists: category, how many times a finalist, and whether elected.",
+        "coverage": "Classes 1971-present (15-18 a year, 53 in the 2020 centennial class).",
+        "notes": (
+            "class_year is the class voted on. category: modern, senior, contributor (2015 on), coach (2020 on), "
+            "coach_contributor (2023): before those started, coaches and contributors were Modern-Era finalists, so "
+            "category = 'modern' doesn't mean a player before 2020. finalist_number 1 = first time a finalist. hof_slug links to "
+            "ref_hof_enshrinees for anyone later elected (also on his earlier, unelected rows). gsis_id as in ref_hof_enshrinees."
+        ),
     },
     "name_resolution": {
         "description": "Pipeline mapping from raw player names in non-nflverse sources to gsis_id, with match method and confidence.",
