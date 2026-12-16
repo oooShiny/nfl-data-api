@@ -297,7 +297,7 @@ require __DIR__ . '/includes/header.php';
                         <td>Stadium, weather, betting lines, coaches</td>
                         <td><?= coverage_range($coverage, 'Weather & betting lines') ?></td>
                         <td class="text-right">&mdash;</td>
-                        <td>Spread and over/under lines, roof, surface and weather for every game since 1977: from nflverse for 1999 on, and from Pro-Football-Reference box scores before that (PFR has no over/under before 1979 except the Super Bowl). Stadium, kickoff time and head coaches for every game since 1977; attendance from 1992. Moneylines, rest days, starting QBs and officiating crews are 1999+ only.</td>
+                        <td>Spread and over/under lines, roof, surface and weather for every game since 1977: from nflverse for 1999 on, and from Pro-Football-Reference box scores before that (PFR has no over/under before 1979 except the Super Bowl). Stadium, kickoff time and head coaches for every game since 1977; attendance from 1992. Moneylines, rest days and starting QBs are 1999+ only; officiating crews 2001+.</td>
                     </tr>
                     <tr>
                         <td>Scoring-play summaries</td>
@@ -307,9 +307,9 @@ require __DIR__ . '/includes/header.php';
                     </tr>
                     <tr>
                         <td>Officiating crews</td>
-                        <td>2015&ndash;<?= htmlspecialchars((string) $seasonMax) ?></td>
+                        <td>2001&ndash;<?= htmlspecialchars((string) $seasonMax) ?></td>
                         <td class="text-right"><?= nf($rows['ref_officials'] ?? null) ?></td>
-                        <td>Per-game officiating assignments by role.</td>
+                        <td>Per-game officiating assignments by role, replay official included, rebuilt by nflverse from the NFL game books. Each official keeps one ID across seasons.</td>
                     </tr>
                 </tbody>
             </table>

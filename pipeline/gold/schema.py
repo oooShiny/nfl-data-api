@@ -848,6 +848,8 @@ CREATE TABLE IF NOT EXISTS ref_officials (
     jersey_number   SMALLINT,
     PRIMARY KEY (game_id, official_id)
 );
+ALTER TABLE ref_officials ADD COLUMN IF NOT EXISTS season_type VARCHAR;
+ALTER TABLE ref_officials ADD COLUMN IF NOT EXISTS week SMALLINT;
 
 -- ─────────────────────────────────────────────
 -- Pro Football Hall of Fame (profootballhof.com)

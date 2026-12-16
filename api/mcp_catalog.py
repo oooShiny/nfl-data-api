@@ -17,8 +17,7 @@ Identifiers
   ref_qbr_* player_id is an ESPN ID, NOT a gsis_id; join on name or via dim_players carefully.
   Use the search_players tool to turn a name into a gsis_id.
 - Game: game_id, formatted 'SEASON_WEEK_AWAY_HOME', e.g. '2023_01_DET_KC' (week zero-padded).
-  Exceptions: ref_officials.game_id is the NFL game key (join dim_games.old_game_id) and
-  ref_qbr_week.game_id is an ESPN ID (join dim_games.espn).
+  Exception: ref_qbr_week.game_id is an ESPN ID (join dim_games.espn).
 - Play: (game_id, play_id) is the key for fact_plays and all play-level tables.
 - Team: abbreviations like KC, SF, PHI. Codes differ between sources, so check
   SELECT DISTINCT on the table you query before joining tables on team:
@@ -248,9 +247,13 @@ TABLES: dict[str, dict[str, str]] = {
         ),
     },
     "ref_officials": {
-        "description": "Officiating crew assignments per game by position.",
-        "coverage": "2015-present.",
-        "notes": "game_id is the NFL's 10-digit game key (e.g. '2015091000'): join with dim_games.old_game_id, not dim_games.game_id.",
+        "description": "Officiating crew assignments per game by position, including the replay official.",
+        "coverage": "2001-present (nflverse, rebuilt from NFL game books).",
+        "notes": (
+            "game_id is the nflverse game_id (join dim_games.game_id). official_id is a stable nflverse ID like 'OFF0001' that "
+            "follows one official across seasons. position: Referee, Umpire, Head Linesman (Down Judge from 2023), Line Judge, "
+            "Field Judge, Side Judge, Back Judge, Replay Official, Video Operator."
+        ),
     },
     "ref_hof_enshrinees": {
         "description": "Every Pro Football Hall of Famer: class year, category (player/coach/contributor), position, teams, colleges, draft, height/weight, years as a finalist.",

@@ -59,7 +59,7 @@ _NO_PBP_GAMES = {"1999_01_BAL_STL", "2000_03_SD_KC", "2000_06_BUF_MIA"}
 KNOWN_MISSING_GAMES = {"fact_plays": _NO_PBP_GAMES, "fact_player_game_stats": _NO_PBP_GAMES}
 
 # Tables whose game_id uses another ID scheme: the dim_games column it matches.
-GAME_ID_JOIN = {"ref_officials": "old_game_id", "ref_qbr_week": "espn"}
+GAME_ID_JOIN = {"ref_qbr_week": "espn"}
 # Share of rows allowed to point at unknown games before it is reported.
 ORPHAN_TOLERANCE = 0.01
 
