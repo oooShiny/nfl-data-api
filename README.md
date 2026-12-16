@@ -192,7 +192,7 @@ Sourced from [nflverse-data](https://github.com/nflverse/nflverse-data) public r
 | `ref_combine` | 9K | NFL Combine measurements and drill results |
 | `ref_contracts` | 52K | Contract values (APY, guarantees, cap %, inflation-adjusted) |
 | `ref_trades` | 5K | Player and draft-pick trade history |
-| `ref_officials` | 22K | Game officiating crews by role |
+| `ref_officials` | 55K | Game officiating crews by role, 2001 on (join on `game_id`) |
 | `ref_pfr_rosters` | 42K | Pro-Football-Reference season rosters — age, experience, approximate value, salary |
 
 ### Hall of Fame

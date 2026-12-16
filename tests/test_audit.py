@@ -25,7 +25,7 @@ def db(tmp_path):
     c.execute("CREATE TABLE fact_player_game_stats (game_id VARCHAR, player_id VARCHAR, season INT, week INT)")
     c.execute("INSERT INTO fact_player_game_stats VALUES ('2025_01_DAL_PHI', 'p', 2025, 1)")  # stale: weeks 2-3 missing
     c.execute("CREATE TABLE ref_officials (game_id VARCHAR, season INT)")
-    c.execute("INSERT INTO ref_officials VALUES ('2025090400', 2025), ('2025091400', 2025)")
+    c.execute("INSERT INTO ref_officials VALUES ('2025_01_DAL_PHI', 2025), ('2025_02_KC_PHI', 2025)")
     c.execute("CREATE TABLE ref_contracts (player_id VARCHAR, year_signed INT)")
     c.execute("INSERT INTO ref_contracts VALUES ('a', 2020), ('b', 2023), ('c', 2025)")
     c.close()
@@ -47,7 +47,7 @@ def test_audit_flags_staleness_gaps_and_drops(db):
     # The latest played game (week 3) is within the publishing grace period, but week 2 is not.
     missing = [f for f in findings if f.table == "fact_player_game_stats" and f.check == "missing_games"]
     assert missing and "2025_02_KC_PHI" in missing[0].message and "2025_03_PHI_LA" not in missing[0].message
-    # Officials use the NFL game key, which matches old_game_id: no orphan warning.
+    # Officials use the nflverse game_id: no orphan warning.
     assert not any(f.table == "ref_officials" for f in findings)
     # Unplayed week 4 is not expected anywhere.
     assert not any("2025_04" in f.message for f in findings)

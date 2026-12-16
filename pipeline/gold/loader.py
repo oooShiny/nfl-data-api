@@ -830,14 +830,16 @@ def load_ref_officials(con: duckdb.DuckDBPyConnection) -> None:
         return
     glob = str(files[0])
     con.execute(f"""
-        INSERT OR REPLACE INTO ref_officials
+        INSERT OR REPLACE INTO ref_officials BY NAME
         SELECT
-            season::SMALLINT,
+            season::SMALLINT AS season,
             game_id,
             official_id,
             official_name,
             position,
-            jersey_number::SMALLINT
+            jersey_number::SMALLINT AS jersey_number,
+            season_type,
+            week::SMALLINT AS week
         FROM read_parquet('{glob}')
         WHERE game_id IS NOT NULL AND official_id IS NOT NULL
     """)
